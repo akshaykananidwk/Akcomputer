@@ -126,6 +126,12 @@ function sc_handle_post() {
         exit;
     }
     $back = 'catalog.php?view=account';
+    // forms that create an account, log in or send a code: the captcha first, so scripts / bots get nowhere
+    $cap = ['sc_register' => ['sc_register', '&a=register'], 'sc_login' => ['sc_login', '&a=login'], 'sc_otp_send' => ['sc_otp', '&a=' . (post('purpose') === 'reset' ? 'reset' : 'otp')], 'sc_verify_send' => ['sc_verify', '&tab=profile&verify=1']];
+    if (isset($cap[$do])) {
+        require_once __DIR__ . '/captcha.php';
+        if (($ce = captcha_error($cap[$do][0])) !== '') return [$ce, true, $back . $cap[$do][1]];
+    }
     if ($do === 'sc_register') { [$ok, $m] = sc_register(post('name'), post('login'), post('password')); return [$m, !$ok, $ok ? $back : $back . '&a=register']; }
     if ($do === 'sc_login') { [$ok, $m] = sc_login_password(post('login'), post('password')); return [$m, !$ok, $ok ? (post('next') === 'cart' ? 'catalog.php?view=all' : $back) : $back . '&a=login']; }
     if ($do === 'sc_otp_send') {
@@ -207,6 +213,7 @@ function sc_handle_post() {
 // ---------------------------------------------------------------------------
 /** Login / register / code login / forgot password for customers. */
 function sc_auth_body($a, $step) {
+    require_once __DIR__ . '/captcha.php';
     $c = store_ctx();
     $login = (string)($_SESSION['sc_otp_login'] ?? '');
     $field = fn($name, $ico, $ph, $type = 'text', $extra = '') => '<div class="ifield">' . store_icon($ico) . '<input name="' . $name . '" type="' . $type . '" placeholder="' . e($ph) . '" aria-label="' . e($ph) . '" ' . $extra . '>'
@@ -220,14 +227,14 @@ function sc_auth_body($a, $step) {
     if ($a === 'register') {
         echo '<input type="hidden" name="do" value="sc_register">' . $field('name', 'user', 'Your name', 'text', 'required autocomplete="name"')
            . $field('login', 'phone', 'Mobile number or e-mail', 'text', 'required autocomplete="username"') . $pw('password', 'Choose a password (6+)', 'new-password')
-           . '<button class="btn block" type="submit">' . store_icon('user') . 'Create account</button>'
+           . captcha_field('sc_register') . '<button class="btn block" type="submit">' . store_icon('user') . 'Create account</button>'
            . '<p class="muted" style="font-size:12.5px;text-align:center;margin-top:10px">Your number is used only for your orders and codes — never shared.</p>';
     } elseif ($a === 'otp' || $a === 'reset') {
         $purpose = $a === 'reset' ? 'reset' : 'login';
         if ($step !== '2') {
             echo '<input type="hidden" name="do" value="sc_otp_send"><input type="hidden" name="purpose" value="' . $purpose . '">'
                . $field('login', 'phone', 'Mobile number or e-mail', 'text', 'required autocomplete="username" value="' . e($login) . '"')
-               . '<button class="btn block" type="submit">' . store_icon('wa') . 'Send code</button>'
+               . captcha_field('sc_otp') . '<button class="btn block" type="submit">' . store_icon('wa') . 'Send code</button>'
                . '<p class="muted" style="font-size:12.5px;text-align:center;margin-top:10px">A 6-digit code comes on WhatsApp (mobile) or by e-mail.</p>';
         } else {
             echo '<input type="hidden" name="do" value="' . ($a === 'reset' ? 'sc_reset' : 'sc_otp_login') . '">'
@@ -240,7 +247,7 @@ function sc_auth_body($a, $step) {
         echo '<input type="hidden" name="do" value="sc_login">' . $field('login', 'phone', 'Mobile number or e-mail', 'text', 'required autocomplete="username"')
            . $pw('password', 'Password', 'current-password')
            . '<div style="display:flex;justify-content:space-between;margin:-4px 0 12px;font-size:13px"><a style="color:var(--brand);font-weight:700" href="catalog.php?view=account&amp;a=otp">Log in with a code</a><a style="color:var(--brand);font-weight:700" href="catalog.php?view=account&amp;a=reset">Forgot password?</a></div>'
-           . '<button class="btn block" type="submit">' . store_icon('next') . 'Login</button>';
+           . captcha_field('sc_login') . '<button class="btn block" type="submit">' . store_icon('next') . 'Login</button>';
     }
     echo '</form>';
     if ($a !== 'register') echo '<div class="newbox"><span><b>New to ' . e($c['app']) . '?</b><p>Create your account to save addresses, track orders and keep your wishlist.</p></span><a class="btn ghost" href="catalog.php?view=account&amp;a=register">' . store_icon('user') . 'Register</a></div>';
@@ -312,7 +319,7 @@ function sc_account_body($cust) {
     <?php else: ?>
       <?php if (get('verify') === '1' && $cust['mobile'] && !(int)$cust['mobile_verified']): ?>
       <div class="panel" style="margin-bottom:12px"><h2 style="font-size:16px;margin-bottom:8px">Verify +91 <?= e($cust['mobile']) ?></h2>
-        <form method="post" action="catalog.php?view=account" style="margin-bottom:8px"><?= csrf_field() ?><input type="hidden" name="do" value="sc_verify_send"><button class="btn ghost block" type="submit"><?= store_icon('wa') ?>Send code on WhatsApp</button></form>
+        <form method="post" action="catalog.php?view=account" style="margin-bottom:8px"><?= csrf_field() ?><input type="hidden" name="do" value="sc_verify_send"><?php require_once __DIR__ . '/captcha.php'; echo captcha_field('sc_verify'); ?><button class="btn ghost block" type="submit"><?= store_icon('wa') ?>Send code on WhatsApp</button></form>
         <form method="post" action="catalog.php?view=account"><?= csrf_field() ?><input type="hidden" name="do" value="sc_verify">
           <div class="ifield"><?= store_icon('lock') ?><input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="6-digit code" aria-label="Code" autocomplete="one-time-code"></div>
           <button class="btn block" type="submit">Verify</button></form></div>

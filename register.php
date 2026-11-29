@@ -18,12 +18,14 @@ if (get('qr')) {
 <?php include __DIR__ . '/includes/footer.php'; exit; }
 
 $done = false; $err = '';
+require_once __DIR__ . '/includes/captcha.php';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $name = trim(mb_substr((string)post('name'), 0, 120)); $mobile = preg_replace('/\D/', '', (string)post('mobile'));
     $mobile = strlen($mobile) > 10 ? substr($mobile, -10) : $mobile;
     if (!api_rate_ok('register:' . client_ip(), 5, 3600)) $err = 'Too many tries. Please ask at the counter.';
     elseif ($name === '' || !preg_match('/^[6-9]\d{9}$/', $mobile)) $err = 'Please write your name and a 10-digit mobile number.';
     elseif (trim((string)post('website')) !== '') $done = true;          // a robot filled the hidden box: say thanks, keep nothing
+    elseif (($err = captcha_error('qr_register')) !== '') { /* wrong security code: show it */ }
     else {
         $consent = post('consent') ? 1 : 0;
         $p = row("SELECT id FROM parties WHERE RIGHT(REPLACE(mobile, ' ', ''), 10) = ? LIMIT 1", [$mobile]);
@@ -54,5 +56,6 @@ button{width:100%;padding:14px;border:0;border-radius:10px;background:#1a56db;co
     <label>Birthday (for a wish) <small style="font-weight:normal">optional</small></label><input name="dob" type="date">
     <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
     <p><label style="font-weight:normal"><input type="checkbox" name="consent" value="1" style="width:auto"> Yes, send me offers on WhatsApp. (You can stop them any time.)</label></p>
+    <?= captcha_field('qr_register') ?>
     <button type="submit">Join</button></form>
 <?php endif; ?></div></div></body></html>

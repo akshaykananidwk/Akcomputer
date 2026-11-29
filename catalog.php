@@ -63,7 +63,8 @@ if (get('ref') !== '') {
 // the account. The page never reveals the % or the original price - the
 // dealer just sees "their" price, as the owner wants different hidden rates
 // per dealer. Orders are priced the same way server-side.
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'wlogin') {
+require_once __DIR__ . '/includes/captcha.php';   // dealer login / register ask the security code too
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'wlogin' && !($wloginError = captcha_error('wlogin'))) {
     $acc = row('SELECT * FROM web_accounts WHERE mobile = ? AND is_active = 1', [preg_replace('/\D/', '', post('wmobile'))]);
     if ($acc && password_verify(post('wpassword'), $acc['password_hash'])) {
         $_SESSION['web_account_id'] = (int)$acc['id'];
@@ -79,7 +80,9 @@ $wregDone = false;
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'wregister') {
     $rname = trim(post('rname'));
     $rmobile = preg_replace('/\D/', '', post('rmobile'));
-    if ($rname === '' || strlen($rmobile) < 10 || strlen(post('rpassword')) < 4) {
+    if (($ce = captcha_error('wregister')) !== '') {
+        $wregError = $ce;
+    } elseif ($rname === '' || strlen($rmobile) < 10 || strlen(post('rpassword')) < 4) {
         $wregError = 'Fill name, a valid mobile and a password (4+ letters).';
     } elseif (val('SELECT id FROM web_accounts WHERE mobile = ?', [$rmobile])) {
         $wregError = 'This mobile already has an account. Try logging in.';
@@ -439,6 +442,7 @@ $tileHtml = function ($t) { ?>
         <div class="ifield"><?= store_icon('phone') ?><input type="tel" inputmode="numeric" name="rmobile" required pattern="[0-9]{10,12}" placeholder="Mobile (WhatsApp)" aria-label="Mobile"></div>
         <div class="ifield"><?= store_icon('lock') ?><input type="password" name="rpassword" required minlength="4" autocomplete="new-password" placeholder="Choose a password" aria-label="Password" data-pw>
           <button class="hbtn eye" type="button" data-eye aria-label="Show password"><?= store_icon('eye') ?></button></div>
+        <?= captcha_field('wregister') ?>
         <button class="btn block" type="submit">Register</button>
         <p class="muted" style="font-size:12.5px;text-align:center;margin-top:10px">The shop checks every dealer request and confirms on WhatsApp.</p>
       </form>
@@ -450,6 +454,7 @@ $tileHtml = function ($t) { ?>
         <div class="ifield"><?= store_icon('phone') ?><input type="tel" inputmode="numeric" name="wmobile" required autocomplete="username" placeholder="Mobile number" aria-label="Mobile"></div>
         <div class="ifield"><?= store_icon('lock') ?><input type="password" name="wpassword" required autocomplete="current-password" placeholder="Password" aria-label="Password" data-pw>
           <button class="hbtn eye" type="button" data-eye aria-label="Show password"><?= store_icon('eye') ?></button></div>
+        <?= captcha_field('wlogin') ?>
         <button class="btn block" type="submit"><?= store_icon('next') ?>Login</button>
         <?php if ($c['wa']): ?><p class="muted" style="font-size:12.5px;text-align:center;margin-top:10px">Forgot your password? <a style="color:var(--brand);font-weight:700" href="https://wa.me/<?= e($c['wa']) ?>?text=<?= rawurlencode('Hello! I forgot my dealer login password.') ?>" target="_blank" rel="noopener">Ask the shop on WhatsApp</a></p><?php endif; ?>
       </form>

@@ -34,7 +34,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'review') {
     $rvRate = max(1, min(5, (int)post('rating')));
     $rvTxt = mb_substr(trim(post('comment')), 0, 1000);
     $err = '';
+    require_once __DIR__ . '/includes/captcha.php';
     if (post('website') !== '') $err = 'spam'; // honeypot - bots fill every field
+    elseif (($err = captcha_error('review')) !== '') { /* wrong security code */ }
     elseif ($rvName === '' || (int)post('rating') < 1) $err = 'Both a name and a star rating are required.';
     else {
         try {
@@ -229,6 +231,7 @@ $kwShow = array_slice(array_filter(array_map('trim', explode(',', (string)($it['
       <div class="field"><label for="rv1">Your name *</label><input id="rv1" name="name" required maxlength="120"></div>
       <div class="field"><label for="rv2">Mobile (the number you bought with gets the ✓ Verified badge)</label><input id="rv2" type="tel" name="mobile" maxlength="15"></div>
       <div class="field"><label for="rv3">Your review</label><textarea id="rv3" name="comment" rows="3" maxlength="1000"></textarea></div>
+      <?php require_once __DIR__ . '/includes/captcha.php'; echo captcha_field('review'); ?>
       <button class="btn" type="submit">Send review</button>
     </form>
     <script>document.getElementById('rvStars').addEventListener('click',function(e){var r=this.getBoundingClientRect(),n=Math.min(5,Math.max(1,Math.ceil((e.clientX-r.left)/(r.width/5))));document.getElementById('rvRating').value=n;this.textContent='★★★★★'.slice(0,n)+'☆☆☆☆☆'.slice(n);});</script>
