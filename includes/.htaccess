@@ -1,0 +1,2 @@
+# PHP building blocks only - every page includes them, none is opened directly
+Require all denied

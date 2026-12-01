@@ -78,7 +78,7 @@ function seo_localbusiness_jsonld() {
     return seo_jsonld([
         '@context' => 'https://schema.org', '@type' => 'ElectronicsStore',
         'name' => $app, 'url' => base_url('catalog.php'),
-        'image' => base_url('assets/icon.svg'),
+        'image' => base_url('assets/og-image.png'), 'logo' => base_url('assets/store-icon-512.png'),
         'telephone' => $co['phone'] ?: ($wa ? '+' . $wa : ''),
         'email' => $co['email'] ?: setting('company_email', ''),
         'address' => ['@type' => 'PostalAddress', 'streetAddress' => (string)$co['address'],

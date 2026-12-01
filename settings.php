@@ -487,6 +487,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'save_store') {
     foreach (['store_announce', 'store_banners', 'store_faqs', 'store_testimonials', 'store_deal_ends'] as $k) set_setting($k, trim(post($k)));
     set_setting('store_deal_item', (string)(int)post('store_deal_item'));
     set_setting('store_show_qty', post('store_show_qty') ? '1' : '0');
+    // Google Analytics 4 (loads only after the visitor accepts cookies) and Cloudflare Turnstile
+    $ga = strtoupper(trim((string)post('ga4_id')));
+    set_setting('ga4_id', preg_match('/^G-[A-Z0-9]{4,16}$/', $ga) ? $ga : '');
+    if ($ga !== '' && !preg_match('/^G-[A-Z0-9]{4,16}$/', $ga)) flash('The Google Analytics ID looks like G-XXXXXXXXXX — it was not saved.', 'error');
+    set_setting('turnstile_site_key', preg_replace('/[^\w-]/', '', trim((string)post('turnstile_site_key'))));
+    if (trim((string)post('turnstile_secret')) !== '') set_setting('turnstile_secret', trim((string)post('turnstile_secret')));   // kept encrypted; empty = keep the saved one
+    if (post('turnstile_clear')) { set_setting('turnstile_site_key', ''); set_setting('turnstile_secret', ''); }
     log_activity('settings_save', 'store design');
     flash('Store design saved — live on the website at once.');
     redirect('settings.php?cat=store');
@@ -1205,6 +1212,14 @@ if ($metaNum !== '' && $gwNum !== '' && substr($metaNum, -10) !== substr($gwNum,
         ⚠️ Careful: this <b>Public website</b> — a competitor can see how much stock you are holding too.
         <b>Out-of-stock items "Out of stock" only is written</b>, whether this switch is on or off.
       </p>
+    </div>
+    <div class="form-row cols-2">
+      <div><label>📈 Google Analytics 4 — Measurement ID <span class="muted" style="font-weight:normal">(G-XXXXXXXXXX · loads only after a visitor accepts cookies)</span></label>
+        <input type="text" name="ga4_id" value="<?= e(setting('ga4_id')) ?>" placeholder="G-XXXXXXXXXX" autocomplete="off"></div>
+      <div><label>🛡️ Cloudflare Turnstile <span class="muted" style="font-weight:normal">(optional · empty = the built-in security code)</span></label>
+        <input type="text" name="turnstile_site_key" value="<?= e(setting('turnstile_site_key')) ?>" placeholder="Site key 0x4AAAA..." autocomplete="off">
+        <input type="password" name="turnstile_secret" value="" placeholder="<?= setting('turnstile_secret') !== '' ? 'Secret key saved (type to change)' : 'Secret key' ?>" autocomplete="new-password" style="margin-top:6px">
+        <?php if (setting('turnstile_site_key') !== ''): ?><label class="check-inline" style="margin-top:6px"><input type="checkbox" name="turnstile_clear" value="1"> Remove Turnstile (use the built-in code)</label><?php endif; ?></div>
     </div>
     <div class="field"><label>📣 Announcement bar (the line under the header)</label>
       <input type="text" name="store_announce" value="<?= e(setting('store_announce')) ?>" placeholder="🚚 Fast delivery in Dwarka · ✅ Genuine products..."></div>

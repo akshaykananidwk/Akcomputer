@@ -100,6 +100,7 @@ foreach (glob(dirname(__DIR__) . '/*.php') as $f) {
         'reset_password.php',   // the e-mailed reset link: a 256-bit one-time token, 30 minutes, rate-limited
         'manifest.php',   // the app's name and icon for "Install app" - nothing private
         'captcha.php',          // the security-code picture for public forms - nothing private
+        '404.php',              // the store's not-found page - public by design
         'blog.php',             // buying guides for the website's products - public by design
         'store_manifest.php',   // the online store's install name and icon - nothing private
         'feeds.php',      // Sheets / Calendar feeds: a long secret key in the link (feeds_token), no phone numbers

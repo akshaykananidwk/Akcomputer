@@ -9,7 +9,7 @@ $co = seo_company();
 $curl = base_url('privacy.php');
 $page = [
     ['Information We Collect',
-     'When you order from our store, request a repair/service, or contact us, we collect the details needed to serve you: your name, mobile number, delivery address, and the products or services you purchase. If you create a dealer account, we also store your login credentials (password is stored encrypted).'],
+     'When you order from our store, request a repair/service, or contact us, we collect the details needed to serve you: your name, mobile number, delivery address, and the products or services you purchase. If you create a customer or dealer account, we also keep your e-mail (if given), saved addresses, wishlist and order history; your password is stored only in encrypted (hashed) form. For security we record the IP address of login, OTP and form requests, to stop misuse and automated (bot) attacks.'],
     ['How We Use Your Information',
      'We use your information only to run our shop: preparing invoices and estimates, delivering orders, providing warranty and repair service, sending order/billing updates, one-time passwords (OTP) and payment receipts on WhatsApp or SMS, and payment collection. We may send occasional service messages such as payment reminders related to your own purchases.'],
     ['WhatsApp Messages',
@@ -18,8 +18,15 @@ $page = [
      'We do not sell, rent or trade your personal information to anyone. Your data is shared only with services strictly needed to operate (for example, our payment gateway for online payments or WhatsApp for message delivery), and only to the extent required.'],
     ['Data Security & Retention',
      'Your data is stored on secured servers with access limited to authorised staff. Billing records are retained as required by Indian tax law. You may request correction of your contact details at any time.'],
-    ['Cookies',
-     'Our website uses only essential cookies (for example, to keep your cart or dealer login active). We do not use third-party advertising or tracking cookies.'],
+    ['Cookies & Similar Technology',
+     'Essential: a session cookie keeps you logged in and protects our forms; your cart, wishlist, recently viewed items and cookie choice are kept in your own browser (local storage). Referral: if you arrive through a link shared by one of our referral partners, a cookie remembers that partner so they can be credited. '
+     . (setting('ga4_id') !== '' ? 'Analytics: only if you press "Accept" on the cookie notice, Google Analytics 4 measures how pages are used (with IP anonymisation). Pressing "Reject" keeps it off; you can clear your choice by clearing this site\'s data in your browser.' : 'We do not use analytics, advertising or tracking cookies.')],
+    ['Your Rights',
+     'Under India\'s Digital Personal Data Protection Act, 2023 you may ask us to see the personal data we hold about you, correct or update it, delete your account and data (except bills we must keep by law), or withdraw consent for messages. Logged-in customers can edit their profile and addresses themselves on the website; for anything else contact us below. We reply within 30 days.'],
+    ['Children',
+     'Our website and services are meant for adults. We do not knowingly collect data from children under 18 without a parent\'s involvement.'],
+    ['Changes to This Policy',
+     'If we change this policy, the new version is published on this page with its date.'],
     ['Contact / Grievance',
      'For any privacy question, correction or deletion request, contact us: ' . $app_name . ', ' . ($co['address'] ?: 'Dwarka, Gujarat') . ($co['phone'] ? ', Phone/WhatsApp: ' . $co['phone'] : '') . ($co['email'] ? ', Email: ' . $co['email'] : '') . '.'],
 ];
@@ -34,7 +41,8 @@ $page = [
 <meta property="og:type" content="website">
 <meta property="og:title" content="Privacy Policy | <?= e($app_name) ?>">
 <meta property="og:url" content="<?= e($curl) ?>">
-<link rel="icon" href="<?= e(base_url('assets/icon.svg')) ?>" type="image/svg+xml">
+<link rel="icon" href="<?= e(base_url('favicon.ico')) ?>" sizes="32x32"><link rel="icon" href="<?= e(base_url('assets/store-icon.svg')) ?>" type="image/svg+xml">
+<meta property="og:image" content="<?= e(base_url('assets/og-image.png')) ?>"><meta name="twitter:card" content="summary_large_image">
 <?= seo_public_css() ?>
 </head>
 <body>
@@ -43,7 +51,7 @@ $page = [
 <div class="swrap">
   <div class="scard">
     <h1>🔒 Privacy Policy</h1>
-    <p class="muted">Last updated: <?= date('d-m-Y') ?> · <?= e($app_name) ?> ("we", "our shop") — Dwarka, Gujarat, India</p>
+    <p class="muted">Last updated: 1 December 2026 · <?= e($app_name) ?> ("we", "our shop") — Dwarka, Gujarat, India</p>
     <p>This policy explains what information we collect from our customers and website visitors, and how we use and protect it. By using our website (shop.akdwk.in), ordering from us, or messaging us on WhatsApp, you agree to this policy.</p>
     <?php foreach ($page as $i => [$h, $t]): ?>
     <h2 style="margin-top:18px"><?= ($i + 1) ?>. <?= e($h) ?></h2>

@@ -251,7 +251,10 @@ function store_index(array $items) {
 //  Page frame
 // ---------------------------------------------------------------------------
 function store_head($title, $desc, $canonical, $extra = '', $robots = '') {
-    $c = store_ctx(); ?><!DOCTYPE html>
+    $c = store_ctx();
+    // revalidated every time, but allowed in the back/forward cache (no-store blocks it)
+    if (!headers_sent()) { header('Cache-Control: private, no-cache, max-age=0'); header_remove('Pragma'); header_remove('Expires'); }
+    ?><!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -260,14 +263,20 @@ function store_head($title, $desc, $canonical, $extra = '', $robots = '') {
 <meta name="description" content="<?= e(mb_substr($desc, 0, 300)) ?>">
 <?php if ($canonical): ?><link rel="canonical" href="<?= e($canonical) ?>"><?php endif; ?>
 <?php if ($robots): ?><meta name="robots" content="<?= e($robots) ?>"><?php endif; ?>
-<meta name="theme-color" content="#e11d2e">
+<meta name="theme-color" content="#d0102a">
 <meta property="og:site_name" content="<?= e($c['app']) ?>">
 <meta property="og:title" content="<?= e($title) ?>">
 <meta property="og:description" content="<?= e(mb_substr($desc, 0, 200)) ?>">
 <?php if ($canonical): ?><meta property="og:url" content="<?= e($canonical) ?>"><?php endif; ?>
+<meta property="og:locale" content="en_IN">
+<?php if (strpos($extra, 'og:image') === false && $c['own']): // the shop's own share picture when the page has no photo ?>
+<meta property="og:type" content="website"><meta property="og:image" content="<?= e(base_url('assets/og-image.png')) ?>"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="<?= e($c['app']) ?>">
+<?php endif; ?>
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="<?= e(base_url('assets/icon.svg')) ?>" type="image/svg+xml">
-<link rel="apple-touch-icon" href="<?= e(base_url('assets/icon-192.png')) ?>">
+<meta name="twitter:title" content="<?= e($title) ?>"><meta name="twitter:description" content="<?= e(mb_substr($desc, 0, 200)) ?>">
+<link rel="icon" href="<?= e(base_url('favicon.ico')) ?>" sizes="32x32">
+<link rel="icon" href="<?= e(base_url('assets/store-icon.svg')) ?>" type="image/svg+xml">
+<link rel="apple-touch-icon" href="<?= e(base_url('assets/store-icon-180.png')) ?>">
 <link rel="manifest" href="<?= e(base_url('store_manifest.php')) ?>">
 <link rel="stylesheet" href="<?= e(base_url('assets/store.css')) ?>?v=<?= asset_v('store.css') ?>">
 <script>try{var t=localStorage.getItem('akcTheme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
@@ -287,7 +296,7 @@ function store_header($mode = 'home', $title = '', $q = '') {
   <div class="hdr-in">
     <?php if ($mode === 'home'): ?>
     <button class="hbtn menu-btn" type="button" data-open="drawer" aria-label="Menu"><?= store_icon('menu') ?></button>
-    <a class="logo" href="<?= e(base_url('catalog.php')) ?>" aria-label="<?= e($c['app']) ?> home">
+    <a class="logo" href="<?= e(base_url('catalog.php')) ?>">
       <span class="mark"><?php if ($c['logo']): ?><img src="<?= e($c['logo']) ?>" alt=""><?php else: ?><?= e(mb_strtoupper(mb_substr(preg_replace('/[^\p{L}]/u', '', $c['app']), 0, 2))) ?><?php endif; ?></span>
       <span class="nm"><?= e($c['app']) ?></span></a>
     <?php else: ?>
@@ -372,12 +381,47 @@ function store_groups(array $items) {
 }
 
 /** One product card. $layout 'grid' (tile) or 'list' (row, like the mockup). */
+/** How many product cards this page has drawn (the first ones load at once - they are what is seen first). */
+function store_card_n() { static $n = 0; return $n++; }
+
+/** A small WebP copy of a product photo, $w pixels wide (made once, kept in
+ *  uploads/thumbs/), so a phone downloads ~30 KB instead of the full photo.
+ *  Takes "uploads/x.jpg" or its full URL; gives back the original when the
+ *  server cannot make WebP. At most 30 new copies per page view, so a page
+ *  never waits long - the rest are made on the next views. */
+function store_img($photo, $w = 400) {
+    static $made = 0;
+    $photo = (string)$photo; if ($photo === '') return '';
+    $base = rtrim(base_url(''), '/') . '/';
+    $rel = strpos($photo, $base) === 0 ? substr($photo, strlen($base)) : ltrim($photo, '/');
+    $orig = $photo === $rel ? base_url($rel) : $photo;
+    if (!preg_match('#^uploads/[\w./-]+\.(jpe?g|png|webp)$#i', $rel, $m) || strpos($rel, '..') !== false) return $orig;
+    $root = __DIR__ . '/../'; $src = $root . $rel;
+    $thumbRel = 'uploads/thumbs/' . preg_replace('/\.\w+$/', '', basename($rel)) . '_w' . (int)$w . '.webp';
+    $thumb = $root . $thumbRel;
+    if (is_file($thumb) && @filemtime($thumb) >= @filemtime($src)) return base_url($thumbRel);
+    if (!is_file($src) || !function_exists('imagewebp') || $made >= 30) return $orig;
+    $made++;
+    $ext = strtolower($m[1]);
+    $im = @($ext === 'png' ? imagecreatefrompng($src) : ($ext === 'webp' ? imagecreatefromwebp($src) : imagecreatefromjpeg($src)));
+    if (!$im) return $orig;
+    $ow = imagesx($im); $oh = imagesy($im);
+    $nw = min($w, $ow); $nh = max(1, (int)round($oh * $nw / max(1, $ow)));
+    $t = imagecreatetruecolor($nw, $nh);
+    imagealphablending($t, false); imagesavealpha($t, true);
+    imagecopyresampled($t, $im, 0, 0, 0, 0, $nw, $nh, $ow, $oh);
+    if (!is_dir(dirname($thumb))) @mkdir(dirname($thumb), 0755, true);
+    $ok = @imagewebp($t, $thumb . '.tmp', 80) && @rename($thumb . '.tmp', $thumb);
+    imagedestroy($im); imagedestroy($t);
+    return $ok ? base_url($thumbRel) : $orig;
+}
+
 function store_card($it, $layout = 'grid', $tag = '') {
     $c = store_ctx();
     $p = dealer_price($it['selling_price'], $c['pct']);
     $u = seo_product_url($it);
     [$sk, $st] = store_stock($it);
-    $img = $it['photo'] ? '<img src="' . e(base_url($it['photo'])) . '" alt="' . e($it['name']) . '" loading="lazy" decoding="async" width="300" height="300" onload="this.classList.add(\'ld\')">'
+    $img = $it['photo'] ? '<img src="' . e(store_img($it['photo'], 400)) . '" alt="' . e($it['name']) . '" ' . (store_card_n() < 3 ? '' : 'loading="lazy" ') . 'decoding="async" width="300" height="300" onload="this.classList.add(\'ld\')">'
                         : '<span class="noimg">' . store_icon(store_cat_icon(($it['cat_name'] ?? '') . ' ' . $it['name'])) . '</span>';
     $data = ' data-id="' . (int)$it['id'] . '" data-n="' . e($it['name']) . '" data-p="' . e($p) . '" data-f="' . e($it['photo'] ? base_url($it['photo']) : '') . '" data-m="' . e($it['model']) . '"';
     $wl = '<button type="button" class="wl" data-wish="' . (int)$it['id'] . '" aria-label="Add to wishlist">' . store_icon('heart') . '</button>';
@@ -429,15 +473,15 @@ function store_cart_sheet() {
   <div data-cart-empty class="empty" hidden><?= store_icon('bag') ?><h3>Your cart is empty</h3><p>Add products and they will wait here for you.</p><a class="btn" href="<?= e(base_url('catalog.php?view=all')) ?>">Browse products</a></div>
   <form method="post" action="<?= e(base_url('catalog.php')) ?>" data-checkout>
     <?= csrf_field() ?>
-    <input type="hidden" name="do" value="order"><input type="hidden" name="cart_json" data-cart-json>
+    <input type="hidden" name="do" value="order"><input type="hidden" name="cart_json" data-cart-json><input type="text" name="website" value="" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
     <div class="tot"><span>Total</span><span data-cart-total>₹0</span></div>
-    <div class="field"><label for="co_n">Your name *</label><input id="co_n" name="customer_name" required autocomplete="name" value="<?= e($pre['name']) ?>"></div>
+    <div class="field"><label for="co_n">Your name *</label><input id="co_n" name="customer_name" required minlength="2" maxlength="120" autocomplete="name" value="<?= e($pre['name']) ?>"></div>
     <div class="field"><label for="co_m">Mobile (WhatsApp) *</label><input id="co_m" name="mobile" type="tel" inputmode="numeric" required pattern="[0-9+ ]{10,15}" autocomplete="tel" value="<?= e($pre['mobile']) ?>"></div>
     <div class="field"><label>Delivery or pickup</label>
       <div class="seg"><input type="radio" name="fulfil" id="f_d" value="Home delivery" checked><label for="f_d"><?= store_icon('truck') ?>Delivery</label>
         <input type="radio" name="fulfil" id="f_p" value="Shop pickup"><label for="f_p"><?= store_icon('store') ?>Shop pickup</label></div></div>
     <div data-addr>
-      <div class="field"><label for="co_a">Address</label><input id="co_a" name="address" autocomplete="street-address" value="<?= e($pre['address']) ?>"></div>
+      <div class="field"><label for="co_a">Address</label><input id="co_a" name="address" maxlength="255" autocomplete="street-address" value="<?= e($pre['address']) ?>"></div>
       <div class="two" style="grid-template-columns:1.4fr 1fr">
         <div class="field" style="margin:0"><label for="co_c">Area / City</label><input id="co_c" name="area" autocomplete="address-level2" value="<?= e($pre['area']) ?>"></div>
         <div class="field" style="margin:0"><label for="co_p">Pincode</label><input id="co_p" name="pincode" inputmode="numeric" pattern="[0-9]{6}" autocomplete="postal-code" value="<?= e($pre['pincode']) ?>"></div>
@@ -513,7 +557,7 @@ function store_tail($active = 'home', $index = null) {
     store_bottom_nav($active);
     if ($c['wa']): ?><a class="fab-wa" href="https://wa.me/<?= e($c['wa']) ?>?text=<?= rawurlencode('Hello ' . $c['app'] . '!') ?>" target="_blank" rel="noopener" aria-label="WhatsApp"><?= store_icon('wa') ?></a><?php endif; ?>
 <div class="toast" data-toast role="status"></div>
-<script>window.AKC = <?= json_encode(['wa' => $c['wa'], 'app' => $c['app'], 'base' => base_url(''), 'idx' => base_url('catalog.php?index=1'),
+<script>window.AKC = <?= json_encode(['wa' => $c['wa'], 'app' => $c['app'], 'ga' => setting('ga4_id'), 'privacy' => base_url('privacy.php'), 'base' => base_url(''), 'idx' => base_url('catalog.php?index=1'),
     'syn' => store_synonyms(), 'csrf' => csrf_token(), 'admin' => $c['admin'], 'place' => shop_city(), 'cust' => (bool)$c['cust']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
 <?php if ($index !== null): ?>window.AKC_IDX = <?= json_encode($index, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;<?php endif; ?></script>
 <script src="<?= e(base_url('assets/store.js')) ?>?v=<?= asset_v('store.js') ?>" defer></script>
@@ -556,7 +600,7 @@ function store_landing($kind, $name, array $items, $canonical) {
     $img = ''; foreach ($list as $i) if (store_promotable($i)) { $img = base_url($i['photo']); break; } ?>
 <main>
   <section class="sec" style="margin-top:4px">
-    <div class="cathead"><span class="ti"><?php if ($img): ?><img src="<?= e($img) ?>" alt=""><?php else: ?><?= store_icon(store_cat_icon($name)) ?><?php endif; ?></span>
+    <div class="cathead"><span class="ti"><?php if ($img): ?><img src="<?= e(store_img($img, 160)) ?>" alt="" width="64" height="64"><?php else: ?><?= store_icon(store_cat_icon($name)) ?><?php endif; ?></span>
       <h1><?= e($h1) ?><small><?= count($items) ?> products · from ₹<?= money(min($prices)) ?> · <?= $inStockN ?> in stock</small></h1></div>
     <?php if (count($other) > 1): ?><div class="chips" style="margin-bottom:10px">
       <a class="chip <?= $f === '' ? 'on' : '' ?>" href="<?= e($canonical) ?>">All</a>

@@ -62,7 +62,7 @@ $metaDesc = $it['name'] . ' price in ' . shop_place() . ': ₹' . money($dp) . '
 <meta property="og:url" content="<?= e($purl) ?>">
 <?php if ($it['photo']): ?><meta property="og:image" content="<?= e(base_url($it['photo'])) ?>"><?php endif; ?>
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="<?= e(base_url('assets/icon.svg')) ?>" type="image/svg+xml">
+<link rel="icon" href="<?= e(base_url('favicon.ico')) ?>" sizes="32x32"><link rel="icon" href="<?= e(base_url('assets/store-icon.svg')) ?>" type="image/svg+xml">
 <?= seo_public_css() ?>
 <?= seo_jsonld([
     '@context' => 'https://schema.org', '@type' => 'Product',

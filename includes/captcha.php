@@ -7,6 +7,9 @@
 
 const CAPTCHA_TTL = 600;
 
+/** Cloudflare Turnstile, when the owner saved both keys (Settings → Store); else the built-in code. */
+function captcha_turnstile() { return setting('turnstile_site_key') !== '' && setting('turnstile_secret') !== ''; }
+
 function captcha_gd() { return function_exists('imagecreatetruecolor') && function_exists('imagepng'); }
 
 /** A fresh code for this form (kept in the session). Returns what to show. */
@@ -43,6 +46,11 @@ function captcha_png($code) {
 /** The box shown in a form: picture (or sum), refresh, answer field, a hidden trap box for robots. */
 function captcha_field($form) {
     $form = preg_replace('/[^a-z_]/', '', $form);
+    $trap = '<input type="text" name="cap_hp" value="" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">';
+    if (captcha_turnstile()) {
+        static $js = false; $tag = $js ? '' : '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>'; $js = true;
+        return '<div class="field cap" style="margin-bottom:12px"><div class="cf-turnstile" data-sitekey="' . e(setting('turnstile_site_key')) . '" data-action="' . e($form) . '"></div>' . $tag . $trap . '</div>';
+    }
     if (captcha_gd()) {
         $src = base_url('captcha.php?f=' . $form . '&r=' . bin2hex(random_bytes(4)));
         $pic = '<img src="' . e($src) . '" width="170" height="56" alt="Security code picture" style="border-radius:10px;border:1px solid #d8dce6;background:#f6f7fb" data-cap-img>'
@@ -55,7 +63,7 @@ function captcha_field($form) {
     return '<div class="field cap" style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px"><label>Security check — ' . $lab . '</label>'
          . '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' . $pic . '</div>'
          . '<input type="text" name="captcha" required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" inputmode="' . (captcha_gd() ? 'text' : 'numeric') . '" placeholder="' . (captcha_gd() ? 'e.g. K7M2P' : 'e.g. 11') . '">'
-         . '<input type="text" name="cap_hp" value="" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px"></div>';
+         . $trap . '</div>';
 }
 
 /** '' when the answer is right, else the message to show. The code works only once. */
@@ -63,7 +71,18 @@ function captcha_error($form) {
     $s = $_SESSION['captcha'][$form] ?? null;
     unset($_SESSION['captcha'][$form]);
     if (trim((string)post('cap_hp')) !== '') return 'Please try again.';          // a robot filled the hidden box
+    if (captcha_turnstile()) return captcha_turnstile_ok((string)post('cf-turnstile-response')) ? '' : 'Please complete the security check and try again.';
     if (!$s || time() - (int)$s['t'] > CAPTCHA_TTL) return 'The security code expired - please type the new one.';
     $ans = strtoupper(preg_replace('/\s+/', '', (string)post('captcha')));
     return $ans !== '' && hash_equals((string)$s['c'], $ans) ? '' : 'The security code is wrong - please type the new one.';
+}
+
+/** Asks Cloudflare whether this Turnstile answer is real (server side, with the secret key). */
+function captcha_turnstile_ok($token) {
+    if ($token === '' || strlen($token) > 2048 || !function_exists('curl_init')) return false;
+    $ch = curl_init('https://challenges.cloudflare.com/turnstile/v0/siteverify');
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8,
+        CURLOPT_POSTFIELDS => http_build_query(['secret' => setting('turnstile_secret'), 'response' => $token, 'remoteip' => client_ip()])]);
+    $r = json_decode((string)curl_exec($ch), true); curl_close($ch);
+    return !empty($r['success']);
 }

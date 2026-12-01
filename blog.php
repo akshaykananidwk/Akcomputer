@@ -26,7 +26,7 @@ if (!$id) {
   <form method="get" action="<?= e(blog_index_url()) ?>" class="field" style="flex-direction:row;gap:8px"><input name="q" value="<?= e($q) ?>" placeholder="Search guides" style="flex:1" aria-label="Search guides"><button class="btn" type="submit">Search</button></form>
   <div class="blist">
   <?php foreach ($show as $x): ?>
-    <a class="panel bcard" href="<?= e(blog_url($x)) ?>"><span class="ti"><?php if ($x['photo']): ?><img src="<?= e(base_url($x['photo'])) ?>" alt="" loading="lazy"><?php else: ?><?= store_icon(store_cat_icon($x['cat_name'] ?: 'box')) ?><?php endif; ?></span>
+    <a class="panel bcard" href="<?= e(blog_url($x)) ?>"><span class="ti"><?php if ($x['photo']): ?><img src="<?= e(store_img($x['photo'], 160)) ?>" alt="" loading="lazy" width="64" height="64"><?php else: ?><?= store_icon(store_cat_icon($x['cat_name'] ?: 'box')) ?><?php endif; ?></span>
       <span><small><?= e($x['cat_name'] ?: store_group($x)) ?></small><b><?= e(blog_short($x['name'])) ?>: Price, Specs &amp; Buying Guide</b></span></a>
   <?php endforeach; ?>
   </div>
@@ -67,7 +67,7 @@ $dp = dealer_price($it['selling_price'], $c['pct']); ?>
   <p class="muted" style="font-size:13px"><a href="<?= e(blog_index_url()) ?>">Blog</a> › <?= e($it['cat_name'] ?: store_group($it)) ?></p>
   <h1><?= e($p['h1']) ?></h1>
   <p class="muted" style="font-size:13px">By <?= e($brandName) ?> · Updated <?= date('j F Y') ?></p>
-  <?php if ($it['photo']): ?><img class="bimg" src="<?= e(base_url($it['photo'])) ?>" alt="<?= e($it['name']) ?>"><?php endif; ?>
+  <?php if ($it['photo']): ?><img class="bimg" src="<?= e(store_img($it['photo'], 800)) ?>" alt="<?= e($it['name']) ?>" width="800" height="600"><?php endif; ?>
   <p class="lead"><?= e($p['intro']) ?></p>
   <div class="panel bbuy"><span><b><?= e(blog_short($it['name'])) ?></b><br><span class="price">₹<?= money($dp) ?></span></span>
     <a class="btn" href="<?= e($purl) ?>">View product</a><?php if ($c['wa']): ?><a class="btn wa" href="https://wa.me/<?= e($c['wa']) ?>?text=<?= rawurlencode('Hello! I want: ' . $it['name'] . "\n" . $purl) ?>" target="_blank" rel="noopener"><?= store_icon('wa') ?>WhatsApp</a><?php endif; ?></div>

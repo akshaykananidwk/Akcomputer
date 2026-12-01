@@ -125,10 +125,12 @@
   // ---------- checkout ----------
   var form = $('[data-checkout]');
   if (form) {
-    form.addEventListener('change', function () {
+    var fulfil = function () {   // the address is needed only for delivery
       var pick = form.querySelector('[name=fulfil]:checked').value === 'Shop pickup';
       $('[data-addr]').hidden = pick; $('[data-pickup]').hidden = !pick;
-    });
+      var ad = form.querySelector('[name=address]'); if (ad) ad.required = !pick;
+    };
+    form.addEventListener('change', fulfil); fulfil();
     form.addEventListener('submit', function () { paintCart(); store.set('akcCartSent', cart); });
   }
   function waOrder() {
@@ -287,4 +289,29 @@ document.addEventListener('click', function (e) {
     if (j.ids.length) location.pathname.indexOf('catalog.php') > -1 && /view=wish/.test(location.search) && location.reload();
   });
   document.addEventListener('click', function (e) { if (e.target.closest('[data-wish]')) setTimeout(function () { sync('replace'); }, 50); });
+})();
+/* Cookie notice. The store needs only its own login/cart cookies; Google
+   Analytics (when the owner set a GA4 ID) loads ONLY after "Accept", and
+   "Reject" keeps it off. The choice is remembered on this device. */
+(function () {
+  var A = window.AKC || {}, k = 'akcConsent', v = null;
+  try { v = localStorage.getItem(k); } catch (e) {}
+  function ga() {
+    if (!A.ga || window.gtag) return;
+    var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(A.ga); document.head.appendChild(s);
+    window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); };
+    gtag('js', new Date()); gtag('config', A.ga, { anonymize_ip: true });
+  }
+  if (v === 'yes') return ga();
+  if (v === 'no' || (v === 'ok' && !A.ga)) return;
+  var b = document.createElement('div'); b.className = 'cookie'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Cookie notice');
+  b.innerHTML = '<p>' + (A.ga ? 'We use cookies to keep you logged in, remember your cart and, if you agree, to see how the website is used (Google Analytics).'
+    : 'We use only the cookies needed to keep you logged in and remember your cart.') + ' <a href="' + A.privacy + '">Privacy Policy</a></p>'
+    + '<div>' + (A.ga ? '<button class="btn ghost" type="button" data-c="no">Reject</button><button class="btn" type="button" data-c="yes">Accept</button>' : '<button class="btn" type="button" data-c="ok">OK</button>') + '</div>';
+  document.body.appendChild(b);
+  b.addEventListener('click', function (e) {
+    var c = e.target.getAttribute('data-c'); if (!c) return;
+    try { localStorage.setItem(k, c); } catch (e2) {}
+    b.remove(); if (c === 'yes') ga();
+  });
 })();

@@ -127,8 +127,19 @@ $cust = sc_current();
 // ---------- place order ----------
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'order') {
     $cart = json_decode(post('cart_json'), true) ?: [];
-    $name = trim(post('customer_name'));
-    $mobile = trim(post('mobile'));
+    $name = mb_substr(trim(preg_replace('/\s+/', ' ', (string)post('customer_name'))), 0, 120);
+    $mobile = preg_replace('/\D/', '', (string)post('mobile'));
+    if (strlen($mobile) === 12 && strncmp($mobile, '91', 2) === 0) $mobile = substr($mobile, 2);
+    if (strlen($mobile) === 11 && $mobile[0] === '0') $mobile = substr($mobile, 1);
+    $pin = preg_replace('/\D/', '', (string)post('pincode'));
+    // the same checks as the form shows, again on the server (a script can skip the browser's)
+    $orderErr = !is_array($cart) || !$cart || count($cart) > 60 ? 'Your cart is empty - add products first.'
+        : ($name === '' || mb_strlen($name) < 2 ? 'Please write your name.'
+        : (!preg_match('/^[6-9]\d{9}$/', $mobile) ? 'Please write a 10-digit mobile number.'
+        : (post('fulfil') !== 'Shop pickup' && trim((string)post('address')) === '' ? 'Please write the delivery address (or choose Shop pickup).'
+        : ($pin !== '' && !preg_match('/^\d{6}$/', $pin) ? 'The pincode has 6 digits.'
+        : (trim((string)post('website')) !== '' || !api_rate_ok('web_order:' . client_ip(), 12, 3600) ? 'Too many orders from here - please call or WhatsApp us.' : '')))));
+    if ($orderErr !== '') { flash($orderErr, 'error'); $cart = []; }
     if ($name && $mobile && $cart) {
         // re-price from DB (never trust browser prices)
         $itemsTxt = '';
@@ -136,7 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'order') {
         $clean = [];
         foreach ($cart as $cid => $cqty) {
             $it = row('SELECT id, name, selling_price FROM items WHERE id = ? AND is_active = 1 AND show_on_website = 1', [(int)$cid]);
-            $qty = max(1, (int)$cqty);
+            $qty = min(999, max(1, (int)$cqty));
             if (!$it) continue;
             $unit = dealer_price($it['selling_price'], $waPct);
             $line = $qty * $unit;
@@ -361,7 +372,7 @@ if ($orderOk) echo '<script>document.body.dataset.ordered="1"</script>';
 store_header($hdrMode, $hdrTitle, $fQ);
 store_nav($groups, $fG);
 $tileHtml = function ($t) { ?>
-  <a class="tile" href="<?= e(store_group_url($t['name'])) ?>"><span class="ti"><?php if ($t['img']): ?><img src="<?= e($t['img']) ?>" alt="" loading="lazy"><?php else: ?><?= store_icon(store_cat_icon($t['name'])) ?><?php endif; ?></span><span><?= e($t['name']) ?></span></a>
+  <a class="tile" href="<?= e(store_group_url($t['name'])) ?>"><span class="ti"><?php if ($t['img']): ?><img src="<?= e(store_img($t['img'], 200)) ?>" alt="" loading="lazy" width="64" height="64"><?php else: ?><?= store_icon(store_cat_icon($t['name'])) ?><?php endif; ?></span><span><?= e($t['name']) ?></span></a>
 <?php };
 ?>
 <main>
@@ -489,7 +500,7 @@ $tileHtml = function ($t) { ?>
     <div class="sec-h"><h2>All Categories</h2></div>
     <div class="crows">
     <?php foreach ($tiles as $t): $kids = array_filter($byG[$t['name']] ?? [], fn($k) => $k !== $t['name']); ?>
-      <a class="crow" href="<?= e(store_group_url($t['name'])) ?>"><span class="ti"><?php if ($t['img']): ?><img src="<?= e($t['img']) ?>" alt="" loading="lazy"><?php else: ?><?= store_icon(store_cat_icon($t['name'])) ?><?php endif; ?></span>
+      <a class="crow" href="<?= e(store_group_url($t['name'])) ?>"><span class="ti"><?php if ($t['img']): ?><img src="<?= e(store_img($t['img'], 200)) ?>" alt="" loading="lazy" width="64" height="64"><?php else: ?><?= store_icon(store_cat_icon($t['name'])) ?><?php endif; ?></span>
         <span><b><?= e($t['name']) ?></b><small><?= e($kids ? implode(', ', $kids) : $t['n'] . ' products') ?></small></span><?= store_icon('next') ?></a>
     <?php endforeach; ?>
     </div>
@@ -513,7 +524,7 @@ $tileHtml = function ($t) { ?>
 ?>
   <div class="flt">
   <section class="sec" style="margin-top:4px">
-    <div class="cathead"><span class="ti"><?php if ($catImg): ?><img src="<?= e($catImg) ?>" alt=""><?php else: ?><?= store_icon($fQ !== '' ? 'search' : store_cat_icon($catHead ?: 'box')) ?><?php endif; ?></span>
+    <div class="cathead"><span class="ti"><?php if ($catImg): ?><img src="<?= e(store_img($catImg, 160)) ?>" alt="" width="64" height="64"><?php else: ?><?= store_icon($fQ !== '' ? 'search' : store_cat_icon($catHead ?: 'box')) ?><?php endif; ?></span>
       <h1><?= e($fQ !== '' ? 'Results for “' . $fQ . '”' : ($catHead ?: 'All Products')) ?><small><?= $nList ?> product<?= $nList === 1 ? '' : 's' ?><?= $fBrand !== '' ? ' · ' . e($fBrand) : '' ?></small></h1>
       <button class="hbtn fbtn" type="button" data-open="filters" aria-label="Filters"><?= store_icon('filter') ?><?php if ($active): ?><b><?= count($active) ?></b><?php endif; ?></button></div>
     <?php if ($active): ?>
@@ -553,6 +564,7 @@ $tileHtml = function ($t) { ?>
       </form>
     </div>
     <?php if ($list): ?>
+    <h2 class="sr-only">Products</h2>
     <div class="list"><?php foreach ($list as $it) store_card($it, 'list'); ?></div>
     <?php if ($pages > 1): ?>
     <nav class="chips" style="justify-content:center;margin-top:16px" aria-label="Pages">
@@ -618,7 +630,7 @@ $tileHtml = function ($t) { ?>
             <?php if (!empty($s['wa']) && $c['wa']): ?><a class="btn-g" href="https://wa.me/<?= e($c['wa']) ?>" target="_blank" rel="noopener"><?= store_icon('wa') ?>WhatsApp</a><?php endif; ?>
           </div>
         </div>
-        <div class="pic"><?php if ($s['img']): ?><img src="<?= e($s['img']) ?>" alt="" <?= $i ? 'loading="lazy"' : 'fetchpriority="high"' ?>><?php endif; ?></div>
+        <div class="pic"><?php if ($s['img']): ?><img src="<?= e(store_img($s['img'], 700)) ?>" alt="" <?= $i ? 'loading="lazy"' : 'fetchpriority="high"' ?>><?php endif; ?></div>
       </div>
       <?php endforeach; ?>
     </div>

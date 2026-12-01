@@ -148,7 +148,7 @@ $kwShow = array_slice(array_filter(array_map('trim', explode(',', (string)($it['
 <div class="pd" data-card data-id="<?= (int)$it['id'] ?>" data-n="<?= e($it['name']) ?>" data-p="<?= e($dp) ?>" data-f="<?= e($it['photo'] ? base_url($it['photo']) : '') ?>" data-m="<?= e($it['model']) ?>">
   <div class="gal">
     <div class="main" style="position:relative">
-      <div><?php if ($it['photo']): ?><img src="<?= e(base_url($it['photo'])) ?>" alt="<?= e($label) ?>" fetchpriority="high" width="600" height="600"><?php else: ?><span class="noimg" style="width:70%;height:70%"><?= store_icon(store_cat_icon(($it['cat_name'] ?? '') . ' ' . $it['name'])) ?></span><?php endif; ?></div>
+      <div><?php if ($it['photo']): ?><img src="<?= e(store_img($it['photo'], 800)) ?>" alt="<?= e($label) ?>" fetchpriority="high" width="600" height="600"><?php else: ?><span class="noimg" style="width:70%;height:70%"><?= store_icon(store_cat_icon(($it['cat_name'] ?? '') . ' ' . $it['name'])) ?></span><?php endif; ?></div>
     </div>
   </div>
   <div style="display:grid;gap:12px;align-content:start">
