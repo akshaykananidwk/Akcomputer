@@ -491,6 +491,22 @@ if ($r === 'payables') {
     echo '<div class="stat s-warn"><div class="stat-label">This Month (with overdue)</div><div class="stat-value">₹' . money($thisMonth) . '</div></div>';
     echo '<div class="stat"><div class="stat-label">Total Payable</div><div class="stat-value">₹' . money($sumAll) . '</div></div>';
     echo '</div>';
+    // can we pay everyone? money in the bank + cash in hand - all purchase dues
+    // (only for those who may see the shop's whole cash & bank)
+    if (can('cashbank.viewall')) {
+        $bankBal = 0;
+        foreach (all("SELECT id FROM bank_accounts WHERE is_active = 1 AND account_type <> 'credit_card'" . bank_hide_sql()) as $bk) $bankBal += bank_account_balance($bk['id']);
+        $cashBal = total_cash_in_hand();
+        $left = $bankBal + $cashBal - $sumAll;
+        echo '<div class="grid-stats">';
+        echo '<div class="stat"><div class="stat-label">🏦 Bank Balance</div><div class="stat-value">₹' . money($bankBal) . '</div></div>';
+        echo '<div class="stat"><div class="stat-label">💵 Cash in Hand</div><div class="stat-value">₹' . money($cashBal) . '</div></div>';
+        echo '<div class="stat"><div class="stat-label">➖ Total Payable</div><div class="stat-value">₹' . money($sumAll) . '</div></div>';
+        echo '<div class="stat ' . ($left < -0.009 ? 's-bad' : 's-good') . '"><div class="stat-label">= Bank + Cash − Payable</div><div class="stat-value">' . ($left < -0.009 ? '−₹' . money(-$left) : '₹' . money($left)) . '</div>'
+           . '<div class="muted" style="font-size:12px">' . ($left < -0.009 ? 'Short by this much to pay every bill today' : 'Left after paying every purchase bill') . '</div></div>';
+        echo '</div>';
+        if ($fCompany || $fParty) echo '<p class="muted" style="font-size:12.5px;margin:-6px 0 10px">Bank and cash are the whole shop\'s; the payable is for the filter you chose.</p>';
+    }
     // rl-scan: on a phone each bill is two short lines - party and amount to
     // pay, then the due date and bill no. Bill / Paid stay on the desktop.
     echo '<div class="table-wrap"><table class="rowlist rl-scan"><thead><tr><th>Due Date</th><th>Party</th><th>Bill No</th><th class="num">Bill ₹</th><th class="num">Paid ₹</th><th class="num">To pay ₹</th></tr></thead><tbody>';

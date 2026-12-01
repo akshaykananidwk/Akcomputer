@@ -453,3 +453,7 @@ t_ok('the month-wise table has this month with the overdue bill in it',
      strpos($plain, date('F Y') . ' this month, with overdue 2 bills ₹3,500.00') !== false);
 t_ok('and next month on its own line', strpos($plain, date('F Y', strtotime($next)) . ' 1 bill ₹7,000.00') !== false);
 t_ok('the months add up to the total payable', strpos($plain, 'Total payable 3 bills ₹10,500.00') !== false);
+$want = function () { $bk = 0; foreach (all("SELECT id FROM bank_accounts WHERE is_active = 1 AND account_type <> 'credit_card'" . bank_hide_sql()) as $b) $bk += bank_account_balance($b['id']); return $bk + total_cash_in_hand() - 10500; };
+$w = $want();
+t_ok('Bank + Cash − Total Payable: the Cash & Bank figures minus every due bill', strpos($plain, '= Bank + Cash − Payable ' . ($w < 0 ? '−₹' . money(-$w) : '₹' . money($w))) !== false, (string)$w);
+t_ok('...shown only to those who may see the whole cash & bank', (bool)preg_match("/if \\(can\\('cashbank\\.viewall'\\)\\) \\{\\s+\\\$bankBal = 0;/", file_get_contents(dirname(__DIR__) . '/includes/report_body.php')));
