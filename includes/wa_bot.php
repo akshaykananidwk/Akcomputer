@@ -703,7 +703,7 @@ function wa_bot_owner_answer($text, &$usedAi, $staffUser = null) {
         return "🛠️ Open repair jobs: *$c*";
     }
     if ($has('visitor', 'વિઝિટર', 'views', 'વ્યુ')) {
-        $v = row('SELECT COUNT(*) u, COALESCE(SUM(views),0) v FROM site_visits WHERE visit_date = CURDATE()');
+        $v = row('SELECT COUNT(*) u, COALESCE(SUM(views),0) v FROM site_visits WHERE visit_date = CURDATE()' . site_visits_people());
         return "🌐 On the website today: *" . (int)$v['u'] . "* visitors (" . (int)$v['v'] . " views)";
     }
     if (wa_bot_is_greeting($text)) {

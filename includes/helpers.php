@@ -917,14 +917,30 @@ function cat_icon($name) {
 }
 /** Counts one row per visitor per day (guests only; staff browsing the shop's
  *  own site would inflate the numbers). The hash holds no personal data. */
-function site_visit_track($page = '') {
-    if (current_user()) return;
-    $vh = substr(sha1(($_SERVER['REMOTE_ADDR'] ?? '') . '|' . ($_SERVER['HTTP_USER_AGENT'] ?? '')), 0, 40);
+function site_visit_track($page = '', $staff = null) {
+    if ($staff ?? current_user()) return;   // staff are never counted ($staff = false only in the tests)
+    // only a person opening a page counts: not form posts, the search index /
+    // background fetches, link prefetches - each of those used to add a "view"
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET' || isset($_GET['index']) || isset($_GET['do'])
+        || !empty($_SERVER['HTTP_X_REQUESTED_WITH']) || preg_match('/prefetch|prerender/i', ($_SERVER['HTTP_SEC_PURPOSE'] ?? '') . ($_SERVER['HTTP_PURPOSE'] ?? ''))
+        || in_array($_SERVER['HTTP_SEC_FETCH_DEST'] ?? 'document', ['empty', 'script', 'image', 'style'], true)) return;
+    $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+    $vh = substr(sha1(($_SERVER['REMOTE_ADDR'] ?? '') . '|' . $ua), 0, 38);
+    // search engines, link previews, monitors and scripts are kept apart ("x:") so the report counts people only
+    $vh = site_visit_is_bot($ua) ? 'x:' . $vh : $vh;
     try {
         q('INSERT INTO site_visits (visit_date, visitor_hash, views) VALUES (CURDATE(), ?, 1)
            ON DUPLICATE KEY UPDATE views = views + 1', [$vh]);
     } catch (Exception $e) { /* table not migrated yet - never break the public site */ }
 }
+
+/** A robot, not a person: search engines, link previews (WhatsApp, Facebook), uptime monitors, scripts, headless browsers. */
+function site_visit_is_bot($ua) {
+    return trim($ua) === '' || (bool)preg_match('/bot\b|bot\/|crawl|spider|slurp|mediapartners|bingpreview|facebookexternalhit|facebot|whatsapp|telegram|twitterbot|linkedin|skype|discord|pinterest|'
+        . 'headless|lighthouse|pagespeed|gtmetrix|pingdom|uptime|monitor|statuscake|curl|wget|python|java\/|go-http|okhttp|axios|node-fetch|httpclient|libwww|scrapy|semrush|ahrefs|mj12|dotbot|petal|yandex|baidu|sogou|bytespider|gptbot|claude|ccbot|amazonbot|applebot|duckduck|linkcheck|validator|preview/i', $ua);
+}
+/** SQL: only visits by people (robots are stored with an "x:" mark). */
+function site_visits_people() { return " AND visitor_hash NOT LIKE 'x:%' AND views <= 300"; }   // no person opens 300+ pages in a day: that is a script with a browser's name
 
 /** Resolve a posted payment_mode code to [payment_method_id|null, bank_account_id|null].
  *  The bank id is kept ONLY for bank-type modes (falling back to the default
