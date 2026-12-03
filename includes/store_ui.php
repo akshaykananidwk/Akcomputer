@@ -83,13 +83,17 @@ function store_parents() {
     if ($p === null) { $p = []; try { foreach (all('SELECT c.name child, pc.name parent FROM categories c JOIN categories pc ON pc.id = c.parent_id') as $r) $p[$r['child']] = $r['parent']; } catch (Exception $e) {} }
     return $p;
 }
-function store_group($it) { $c = (string)($it['cat_name'] ?? ''); return store_parents()[$c] ?? $c; }
+function store_group($it) {
+    // the item's own parent category (by id): two subs may share a name ("HD Camera" under two mains)
+    if (array_key_exists('cat_parent', $it)) return (string)($it['cat_parent'] ?? '') !== '' ? (string)$it['cat_parent'] : (string)($it['cat_name'] ?? '');
+    $c = (string)($it['cat_name'] ?? ''); return store_parents()[$c] ?? $c;
+}
 
 /** Live products for the website, with their category name. */
 function store_items() {
     static $rows = null;
-    if ($rows === null) $rows = all('SELECT i.*, c.name cat_name FROM items i LEFT JOIN categories c ON c.id = i.category_id
-                                     WHERE i.is_active = 1 AND i.show_on_website = 1');
+    if ($rows === null) $rows = all('SELECT i.*, c.name cat_name, pc.name cat_parent FROM items i LEFT JOIN categories c ON c.id = i.category_id
+                                     LEFT JOIN categories pc ON pc.id = c.parent_id WHERE i.is_active = 1 AND i.show_on_website = 1');
     return $rows;
 }
 

@@ -214,3 +214,9 @@ category_plan_apply();
 t_eq('Apply: the sub moves under "Security" with its item, and the emptied "Security (CCTV)" is gone', [val('SELECT CONCAT(p.name, " > ", c.name) FROM items i JOIN categories c ON c.id = i.category_id JOIN categories p ON p.id = c.parent_id WHERE i.id = ?', [$oi]), (int)val('SELECT COUNT(*) FROM categories WHERE id = ?', [$op])], ['Security > Zz Old Sub', 0]);
 category_plan_undo();
 t_eq('...and Undo puts the old categories and the item back', [(int)val('SELECT category_id FROM items WHERE id = ?', [$oi]), val('SELECT name FROM categories WHERE id = ?', [$op])], [$os, 'Security (CCTV)']);
+require_once __DIR__ . '/../includes/seo.php';
+require_once __DIR__ . '/../includes/store_ui.php';
+t_eq('the website groups each item by its own parent, even when two subs share a name ("HD Camera")',
+     [store_group(['cat_name' => 'HD Camera', 'cat_parent' => 'Security']), store_group(['cat_name' => 'HD Camera', 'cat_parent' => 'Security (CCTV)']), store_group(['cat_name' => 'Security', 'cat_parent' => null])],
+     ['Security', 'Security (CCTV)', 'Security']);
+t_ok('the one-time tidy-up also runs from the admin dashboard (the Update request may hold old code)', strpos(file_get_contents(dirname(__DIR__) . '/index.php'), 'item_content_once();') !== false);
