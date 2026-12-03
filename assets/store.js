@@ -315,3 +315,21 @@ document.addEventListener('click', function (e) {
     b.remove(); if (c === 'yes') ga();
   });
 })();
+
+/* menu dropdown: opens on hover, and stays open for a moment after the mouse
+   leaves - so moving down (even a little sideways over the next category)
+   onto the sub-categories never closes it */
+(function () {
+  var items = document.querySelectorAll('.dnav .dd'); if (!items.length) return;
+  var cur = null, closeT = 0, openT = 0;
+  function open(d) { clearTimeout(closeT); clearTimeout(openT); if (cur && cur !== d) cur.classList.remove('open'); cur = d; d.classList.add('open'); }
+  function close() { if (cur) cur.classList.remove('open'); cur = null; }
+  Array.prototype.forEach.call(items, function (d) {
+    d.addEventListener('mouseenter', function () {
+      clearTimeout(closeT); clearTimeout(openT);
+      if (!cur) open(d); else if (cur !== d) openT = setTimeout(function () { open(d); }, 180);   // passing over a neighbour on the way down
+    });
+    d.addEventListener('mouseleave', function () { clearTimeout(openT); closeT = setTimeout(close, 350); });
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+})();

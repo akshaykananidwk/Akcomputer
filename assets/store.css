@@ -2,6 +2,7 @@
    Red brand on clean white, deep-navy hero, yellow highlight; a dark theme
    that follows the phone, plus a manual toggle (data-theme on <html>). */
 :root {
+  --page: 1760px;   /* the page uses the whole screen, like the big stores (up to a very wide 1760px) */
   --brand: #d0102a; --brand-d: #a50d1f; --brand-soft: #fff0f1;
   --navy: #0b1d4a; --navy-2: #13306f; --sun: #ffd21f;
   --bg: #f5f6fa; --card: #ffffff; --text: #101828; --muted: #5d6b82; --line: #e7e9f0;
@@ -35,7 +36,7 @@ h1, h2, h3 { margin: 0; line-height: 1.2; text-wrap: balance; }
 p { margin: 0; }
 :focus-visible { outline: 3px solid color-mix(in srgb, var(--brand) 55%, transparent); outline-offset: 2px; border-radius: 8px; }
 .ico { width: 22px; height: 22px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.wrap { max-width: 1240px; margin: 0 auto; padding: 0 14px; }
+.wrap { max-width: var(--page); margin: 0 auto; padding: 0 14px; }
 .muted { color: var(--muted); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
@@ -43,7 +44,7 @@ p { margin: 0; }
 .ann { background: var(--navy); color: #dbe5ff; font-size: 12.5px; text-align: center; padding: 6px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ann b { color: var(--sun); font-weight: 700; }
 .hdr { position: sticky; top: 0; z-index: 60; background: var(--card); border-bottom: 1px solid var(--line); }
-.hdr-in { display: flex; align-items: center; gap: 6px; padding: 8px 10px 6px; max-width: 1240px; margin: 0 auto; }
+.hdr-in { display: flex; align-items: center; gap: 6px; padding: 8px 10px 6px; max-width: var(--page); margin: 0 auto; }
 .hbtn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 42px; height: 42px; padding: 0 8px; border: 0; border-radius: 12px; background: none; cursor: pointer; color: var(--text); }
 .hbtn:hover { background: var(--bg); }
 .hbtn .lbl { display: none; font-size: 13.5px; font-weight: 600; }
@@ -54,7 +55,7 @@ p { margin: 0; }
 .logo .mark img { width: 100%; height: 100%; object-fit: cover; }
 .logo .nm { font-weight: 800; font-size: 18px; letter-spacing: -.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hdr-title { flex: 1; text-align: center; font-weight: 800; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.srch { position: relative; padding: 0 12px 10px; max-width: 1240px; margin: 0 auto; }
+.srch { position: relative; padding: 0 12px 10px; max-width: var(--page); margin: 0 auto; }
 .srch form { display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1.5px solid var(--line); border-radius: 14px; padding: 0 6px 0 12px; height: 46px; transition: border-color .15s, box-shadow .15s; }
 .srch form:focus-within { border-color: var(--brand); box-shadow: 0 0 0 4px var(--brand-soft); }
 .srch input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 15px; height: 100%; }
@@ -75,7 +76,7 @@ p { margin: 0; }
   .srch { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); width: min(560px, 46vw); padding: 0; }
   .srch .sugg { left: 0; right: 0; }
   .hdr { position: sticky; }
-  .hdr-wrap { position: relative; max-width: 1240px; margin: 0 auto; }
+  .hdr-wrap { position: relative; max-width: var(--page); margin: 0 auto; }
   .menu-btn { display: none; }
 }
 
@@ -84,7 +85,7 @@ p { margin: 0; }
 @media (min-width: 960px) {
   /* dark category bar: "Shop By Brand" pill, then every main category */
   .dnav { display: block; background: #0b1a3a; }
-  .dnav .wrap { display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 6px 0; }
+  .dnav .wrap { display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 0 14px; }
   .dnav a { padding: 8px 12px; font-size: 14px; font-weight: 700; white-space: nowrap; color: #e8ecf6; border-radius: 8px; }
   .dnav a:hover, .dnav a.on { background: rgba(255,255,255,.12); color: #fff; }
   .dnav a.bybrand { display: inline-flex; align-items: center; gap: 6px; background: #fff; color: #0b1a3a; margin-right: 8px; }
@@ -93,7 +94,7 @@ p { margin: 0; }
 }
 
 /* ---------- hero ---------- */
-.hero { margin: 12px auto 0; max-width: 1240px; padding: 0 12px; }
+.hero { margin: 12px auto 0; max-width: var(--page); padding: 0 12px; }
 .slides { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; gap: 12px; border-radius: 20px; }
 .slides::-webkit-scrollbar { display: none; }
 .slide { position: relative; flex: 0 0 100%; scroll-snap-align: center; border-radius: 20px; overflow: hidden; color: #fff; min-height: 196px;
@@ -123,7 +124,7 @@ p { margin: 0; }
 }
 
 /* ---------- sections ---------- */
-.sec { max-width: 1240px; margin: 18px auto 0; padding: 0 14px; }
+.sec { max-width: var(--page); margin: 18px auto 0; padding: 0 14px; }
 .sec-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .sec-h h2 { font-size: 18px; font-weight: 800; letter-spacing: -.2px; display: flex; align-items: center; gap: 8px; }
 .sec-h h2 .ico { color: var(--brand); width: 22px; height: 22px; }
@@ -265,7 +266,7 @@ p { margin: 0; }
 @media (min-width: 960px) { .fab-wa { bottom: 24px; right: 24px; } }
 
 /* ---------- product page ---------- */
-.pd { max-width: 1140px; margin: 0 auto; padding: 12px 14px 0; display: grid; gap: 14px; }
+.pd { max-width: 1440px; margin: 0 auto; padding: 12px 14px 0; display: grid; gap: 14px; }
 @media (min-width: 900px) { .pd { grid-template-columns: 1.05fr 1fr; align-items: start; gap: 28px; padding-top: 22px; } .pd .gal { position: sticky; top: 90px; } }
 .gal .main { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; background: #fff; border-radius: 20px; border: 1px solid var(--line); aspect-ratio: 1 / 1; }
 .gal .main::-webkit-scrollbar { display: none; }
@@ -466,7 +467,7 @@ p { margin: 0; }
 .sheet, .drawer { visibility: hidden; transition: transform .25s ease, visibility 0s linear .25s; }
 .sheet.open, .drawer.open { visibility: visible; transition: transform .25s ease, visibility 0s; }
 .hdr .logo.desk { display: none; }
-@media (min-width: 960px) { .hdr .logo.desk { display: flex; margin-right: 8px; } .hdr-title { text-align: left; flex: 0 1 auto; color: var(--muted); font-size: 14px; } }
+@media (min-width: 960px) { .hdr .logo.desk { display: flex; margin-right: 8px; } .hdr-title { flex: 1; visibility: hidden; } }   /* the page's own heading says it; the space keeps the buttons on the right, clear of the search */
 .ft-store details summary { cursor: pointer; font-weight: 700; color: var(--muted); font-size: 12.5px; padding: 6px 0; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
 .two .field { margin: 0; }
@@ -534,7 +535,7 @@ details.panel > summary::-webkit-details-marker { display: none; }
 #filters .field > label { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .fgo { position: sticky; bottom: calc(-18px - env(safe-area-inset-bottom)); background: var(--card); padding: 10px 0 4px; }
 @media (min-width: 1100px) {
-  .flt { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1240px; margin: 0 auto; padding: 0 14px; }
+  .flt { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 24px; align-items: start; max-width: var(--page); margin: 0 auto; padding: 0 14px; }
   .flt > .sec { margin-left: 0; margin-right: 0; padding: 0; max-width: none; width: auto; }
   .flt > .sheet { order: -1; position: sticky; top: 84px; left: auto; right: auto; bottom: auto; width: auto; max-height: calc(100vh - 100px); transform: none; visibility: visible; border: 1px solid var(--line); border-radius: 18px; margin-top: 14px; padding: 14px 16px; z-index: 1; transition: none; }
   .flt > .sheet::before, .flt > .sheet [data-close], .flt .fbtn, .flt .fgo .btn[type=submit] { display: none; }
@@ -595,11 +596,13 @@ details.panel > summary::-webkit-details-marker { display: none; }
 /* menu dropdown: hover (or keyboard focus) a main category to see its sub-categories */
 @media (min-width: 960px) {
   .dnav { position: relative; z-index: 60; }
-  .dnav .dd { display: flex; }
-  .dnav .mega { display: none; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); width: min(1180px, calc(100% - 28px)); background: var(--card); color: var(--text);
+  .dnav .wrap { padding-top: 0; padding-bottom: 0; }
+  .dnav .dd { display: flex; align-items: center; padding: 6px 0; }   /* the full bar height is "inside", so no gap to fall through */
+  .dnav .mega { display: none; position: absolute; top: calc(100% - 2px); left: 50%; transform: translateX(-50%); width: min(var(--page), calc(100% - 28px)); background: var(--card); color: var(--text);
     border-radius: 0 0 16px 16px; box-shadow: 0 18px 40px rgba(8,12,24,.22); overflow: hidden; }
-  .dnav .dd:hover .mega, .dnav .dd:focus-within .mega { display: block; }
-  .dnav .dd:hover > a { background: rgba(255,255,255,.12); color: #fff; }
+  .dnav .dd.open .mega, .dnav .dd:focus-within .mega { display: block; }
+  .dnav .dd.open > a { background: rgba(255,255,255,.12); color: #fff; }
+  .dnav .mega::before { content: ""; position: absolute; left: 0; right: 0; top: -14px; height: 14px; }   /* a bridge from the bar to the panel */
   .mega-h { display: flex; align-items: center; gap: 10px; background: #0b1a3a; padding: 12px 16px; }
   .mega-h span { width: 32px; height: 32px; border-radius: 8px; background: rgba(255,255,255,.14); display: grid; place-items: center; }
   .mega-h span .ico { width: 20px; height: 20px; color: #fff; }
@@ -612,3 +615,16 @@ details.panel > summary::-webkit-details-marker { display: none; }
   .dnav .mega-g a:hover { border-color: var(--brand); color: var(--brand); background: var(--brand-soft); }
   .dnav .mega-g a:hover::before { background: var(--brand); }
 }
+
+/* wide screens: more products side by side, a little more room at the edges */
+@media (min-width: 1280px) {
+  .wrap, .sec, .hdr-in, .srch, .hero, .flt { padding-left: 24px; padding-right: 24px; }
+  .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@media (min-width: 1600px) { .grid { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+@media (min-width: 1500px) { .list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* laptop widths: the menu fits on one line, the header labels give way to the search */
+@media (min-width: 960px) and (max-width: 1440px) { .dnav a { padding: 8px 8px; font-size: 13px; } .dnav a.bybrand { margin-right: 4px; } }
+@media (min-width: 960px) and (max-width: 1180px) { .hdr-in .hbtn .lbl { display: none; } }
+@media (min-width: 1280px) { .dnav .wrap { padding-left: 24px; padding-right: 24px; } }
