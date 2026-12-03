@@ -336,7 +336,14 @@ function store_nav(array $groups, $active = '') {
     $c = store_ctx(); ?>
 <nav class="dnav" aria-label="Categories"><div class="wrap">
   <a class="bybrand<?= $active === '#brands' ? ' on' : '' ?>" href="<?= e(base_url('catalog.php?view=brands')) ?>"><?= store_icon('store') ?>Shop By Brand</a>
-  <?php foreach ($groups as $g): ?><a href="<?= e(store_group_url($g['name'])) ?>" class="<?= $active === $g['name'] ? 'on' : '' ?>"><?= e($g['name']) ?></a><?php endforeach; ?>
+  <?php // sub-categories of each main one, from the products on the website (only ones that have products)
+    $subs = []; foreach (store_items() as $it) { $gn = store_group($it); $sn = (string)($it['cat_name'] ?? ''); if ($gn !== '' && $sn !== '' && $sn !== $gn) $subs[$gn][$sn] = ($subs[$gn][$sn] ?? 0) + 1; }
+    foreach ($groups as $g): $ss = $subs[$g['name']] ?? []; ksort($ss, SORT_NATURAL | SORT_FLAG_CASE); ?>
+  <div class="dd"><a href="<?= e(store_group_url($g['name'])) ?>" class="<?= $active === $g['name'] ? 'on' : '' ?>"<?= $ss ? ' aria-haspopup="true"' : '' ?>><?= e($g['name']) ?></a>
+    <?php if ($ss): ?><div class="mega" role="menu"><div class="mega-h"><span><?= store_icon(store_cat_icon($g['name'])) ?></span><a href="<?= e(store_group_url($g['name'])) ?>"><?= e($g['name']) ?></a><small><?= (int)$g['n'] ?> products</small></div>
+      <div class="mega-g"><?php foreach ($ss as $sn => $n): ?><a role="menuitem" href="<?= e(base_url('catalog.php?view=all&g=' . rawurlencode($g['name']) . '&cat=' . rawurlencode($sn))) ?>"><?= e($sn) ?> <span><?= $n ?></span></a><?php endforeach; ?></div></div><?php endif; ?>
+  </div>
+  <?php endforeach; ?>
   <a href="<?= e(base_url('s/')) ?>">Services</a>
 </div></nav>
 <aside class="drawer" id="drawer" aria-label="Menu">

@@ -591,3 +591,24 @@ details.panel > summary::-webkit-details-marker { display: none; }
 .brandgrid b { font-size: 15px; font-weight: 900; color: var(--navy); }
 :root[data-theme="dark"] .brandgrid b { color: var(--text); }
 .brandgrid small { font-size: 12px; color: var(--muted); }
+
+/* menu dropdown: hover (or keyboard focus) a main category to see its sub-categories */
+@media (min-width: 960px) {
+  .dnav { position: relative; z-index: 60; }
+  .dnav .dd { display: flex; }
+  .dnav .mega { display: none; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); width: min(1180px, calc(100% - 28px)); background: var(--card); color: var(--text);
+    border-radius: 0 0 16px 16px; box-shadow: 0 18px 40px rgba(8,12,24,.22); overflow: hidden; }
+  .dnav .dd:hover .mega, .dnav .dd:focus-within .mega { display: block; }
+  .dnav .dd:hover > a { background: rgba(255,255,255,.12); color: #fff; }
+  .mega-h { display: flex; align-items: center; gap: 10px; background: #0b1a3a; padding: 12px 16px; }
+  .mega-h span { width: 32px; height: 32px; border-radius: 8px; background: rgba(255,255,255,.14); display: grid; place-items: center; }
+  .mega-h span .ico { width: 20px; height: 20px; color: #fff; }
+  .dnav .mega-h a { padding: 0; font-size: 18px; font-weight: 800; color: #fff; background: none; }
+  .mega-h small { margin-left: auto; color: #c9d2e8; font-size: 12.5px; }
+  .mega-g { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 14px 16px 16px; }
+  .dnav .mega-g a { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--text); background: var(--card); white-space: normal; }
+  .dnav .mega-g a::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dnav .mega-g a span { margin-left: auto; font-size: 12px; color: var(--muted); }
+  .dnav .mega-g a:hover { border-color: var(--brand); color: var(--brand); background: var(--brand-soft); }
+  .dnav .mega-g a:hover::before { background: var(--brand); }
+}
