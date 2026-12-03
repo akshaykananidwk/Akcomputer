@@ -208,7 +208,7 @@ $items = store_items();
 $groups = store_groups($items);
 $ownShop = $c['own'];
 $view = get('view');
-if (!in_array($view, ['all', 'cats', 'wish', 'account'], true)) $view = '';
+if (!in_array($view, ['all', 'cats', 'brands', 'wish', 'account'], true)) $view = '';
 // Account: customer (default), dealer B2B, or tracking a guest order
 $authTab = (get('dlogin') === '1' || get('dregister') === '1' || !empty($wloginError) || !empty($wregError) || $wregDone || get('tab') === 'dealer') ? 'dealer'
          : (get('tab') === 'staff' ? 'staff' : ((get('tab') === 'track' || $trackRes || $trackErr !== '') ? 'track' : 'customer'));
@@ -359,6 +359,7 @@ if ($view === 'all') {
     $title = ($fQ !== '' ? 'Search: ' . $fQ : ($fCat ?: ($fG ?: 'All Products'))) . ' in ' . $city . ' | ' . $c['app'];
     $canon = base_url('catalog.php?view=all') . ($fG !== '' && $fCat === '' && $fBrand === '' && $fQ === '' ? '&g=' . rawurlencode($fG) : '');
     if ($fQ !== '' || $fBrand !== '' || $fStock || $fSort !== 'popular' || $fMin || $fMax || $page > 1 || $fCat !== '' || $fx) $robots = 'noindex, follow';
+} elseif ($view === 'brands') { $hdrMode = 'back'; $hdrTitle = 'Shop By Brand'; $title = 'Shop By Brand | ' . $c['app'] . ' ' . $city; $canon = base_url('catalog.php?view=brands');
 } elseif ($view === 'cats') { $hdrMode = 'back'; $hdrTitle = 'All Categories'; $title = 'All Categories | ' . $c['app'] . ' ' . $city; $canon = base_url('catalog.php?view=cats'); }
 elseif ($view === 'wish') { $hdrMode = 'back'; $hdrTitle = 'Wishlist'; $title = 'My Wishlist | ' . $c['app']; $robots = 'noindex'; $canon = ''; }
 elseif ($view === 'account') { $hdrMode = 'back'; $hdrTitle = 'My Account'; $title = 'My Account | ' . $c['app']; $robots = 'noindex'; $canon = ''; }
@@ -370,7 +371,7 @@ if ($view === '' && $faqs) $ld .= seo_faq_jsonld(array_combine(array_column($faq
 store_head($title, $metaDesc, $canon, $ld, $robots);
 if ($orderOk) echo '<script>document.body.dataset.ordered="1"</script>';
 store_header($hdrMode, $hdrTitle, $fQ);
-store_nav($groups, $fG);
+store_nav($groups, $view === 'brands' ? '#brands' : $fG);
 $tileHtml = function ($t) { ?>
   <a class="tile" href="<?= e(store_group_url($t['name'])) ?>"><span class="ti"><?php if ($t['img']): ?><img src="<?= e(store_img($t['img'], 200)) ?>" alt="" loading="lazy" width="64" height="64"><?php else: ?><?= store_icon(store_cat_icon($t['name'])) ?><?php endif; ?></span><span><?= e($t['name']) ?></span></a>
 <?php };
@@ -493,6 +494,14 @@ $tileHtml = function ($t) { ?>
       <?php foreach ($myOrders as $o): ?><div class="cl" style="grid-template-columns:1fr auto"><div><div class="n"><?= e($o['order_no']) ?></div><div class="p"><?= dmy($o['created_at']) ?> · <?= e(ucfirst((string)$o['status'])) ?></div></div><b>₹<?= money($o['total']) ?></b></div><?php endforeach; ?>
     </div><?php else: ?><div class="panel empty"><?= store_icon('bag') ?><h3>No orders yet</h3><p>Your website orders will show here.</p><a class="btn" href="catalog.php?view=all">Shop now</a></div><?php endif; ?>
     <?php if ($c['wa']): ?><div class="band" style="margin-top:16px"><div><h2>Need a <em>wholesale quotation</em>?</h2><p>Send your list — we reply with your best prices.</p></div><div class="cta"><a class="btn-w" href="https://wa.me/<?= e($c['wa']) ?>?text=<?= rawurlencode('Hello! Dealer ' . $webAcct['name'] . ' here — I need a quotation for:') ?>" target="_blank" rel="noopener"><?= store_icon('wa') ?>Ask on WhatsApp</a></div></div><?php endif; ?>
+  </section>
+
+<?php elseif ($view === 'brands'): $allBrands = array_filter(seo_brands(), fn($b) => seo_slug($b['name']) !== ''); ?>
+  <section class="sec">
+    <h1 style="font-size:22px;margin:6px 0 4px">Shop By Brand</h1>
+    <p class="muted" style="margin-bottom:12px"><?= count($allBrands) ?> brands at <?= e($c['app']) ?> — tap one to see all its products.</p>
+    <div class="brandgrid"><?php foreach ($allBrands as $b): ?><a href="<?= e(seo_brand_url($b['name'])) ?>"><b><?= e($b['name']) ?></b><small><?= (int)$b['n'] ?> product<?= (int)$b['n'] === 1 ? '' : 's' ?></small></a><?php endforeach; ?></div>
+    <?php if (!$allBrands): ?><div class="panel empty"><h3>No brands yet</h3><a class="btn" href="catalog.php?view=all">Browse products</a></div><?php endif; ?>
   </section>
 
 <?php elseif ($view === 'cats'): $byG = []; foreach (seo_cats() as $cc) { $g = store_parents()[$cc['name']] ?? $cc['name']; $byG[$g][] = $cc['name']; } ?>

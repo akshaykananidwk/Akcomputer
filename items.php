@@ -84,6 +84,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // no category picked -> AI files the new product right away (one
             // tiny call); any failure just leaves it uncategorized as before
             if (!$data[1]) {
+                // the shop's own rules first (same tree as Arrange Categories, no AI call), the AI only if none fits
+                try {
+                    require_once __DIR__ . '/includes/category_plan.php';
+                    if ($path = category_plan_for(['name' => post('name'), 'brand' => post('brand'), 'model' => post('model')])) {
+                        $mk = []; $mv = []; q('UPDATE items SET category_id = ? WHERE id = ?', [category_plan_cat_id($path, $mk, $mv), $id]);
+                        flash('Category: ' . str_replace(' > ', ' › ', $path)); $data[1] = 1;
+                    }
+                } catch (Exception $e) { /* item is saved fine */ }
+            }
+            if (!$data[1]) {
                 try {
                     list($aiRows, ) = ai_categorize_apply([['id' => $id, 'name' => trim(post('name') . ' ' . post('brand') . ' ' . post('model'))]]);
                     if ($aiRows) flash('🤖 AI category applied: ' . $aiRows[0]['cat'] . ($aiRows[0]['sub'] !== '' ? ' › ' . $aiRows[0]['sub'] : ''));

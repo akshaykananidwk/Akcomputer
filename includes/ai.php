@@ -405,16 +405,10 @@ function gemini_discover_image_model($key) {
  *  filed into EXACTLY this hierarchy - the AI only picks from this list,
  *  it can never invent new category names, so the catalog stays tidy. */
 function ai_taxonomy() {
-    return [
-        'Security (CCTV)' => ['IP Camera', 'HD Camera', 'WiFi Camera', '4G Sim Camera', 'DVR', 'NVR', 'Hard Disk (HDD)', 'POE Switch', 'SMPS & Power Supply', 'CCTV Cable', 'BNC & Connector', 'Rack & Junction Box', 'Video Door Phone', 'Biometric & Access Control', 'CCTV Accessories'],
-        'Networking' => ['WiFi Router', 'Network Switch', 'Fiber & ONU', 'Network Cable (Cat6)', 'Patch Cord & Accessories'],
-        'Computers' => ['Desktop & CPU', 'Monitor', 'Motherboard', 'Processor', 'RAM', 'SSD & Hard Drive', 'Cabinet & Power Supply', 'Graphics Card'],
-        'Laptops' => ['Laptop', 'Laptop Charger', 'Laptop Battery', 'Laptop Accessories'],
-        'Printers' => ['Ink Tank Printer', 'Laser Printer', 'Dot Matrix Printer', 'Cartridge & Toner', 'Ink & Refill', 'Printer Accessories'],
-        'Accessories' => ['Keyboard & Mouse', 'Pendrive & Memory Card', 'Cables & Adapters', 'Speaker & Headphone', 'Webcam', 'Power Strip & Extension', 'Other Accessories'],
-        'Power & UPS' => ['UPS', 'UPS Battery', 'Stabilizer'],
-        'Software & Services' => ['Antivirus & Software', 'Repair & Service', 'Installation & AMC'],
-    ];
+    // the same tree as Items -> Arrange Categories (Security, Desktop, Storage ...), so a new
+    // product never brings back an old main category like "Security (CCTV)"
+    require_once __DIR__ . '/category_plan.php';
+    return category_plan_tree();
 }
 
 /** File products into the FIXED taxonomy with ONE Gemini call. $items =

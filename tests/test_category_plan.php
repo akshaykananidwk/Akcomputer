@@ -142,7 +142,7 @@ foreach ($cases as [$name, $old, $want]) {
 }
 t_eq('every sample product lands where a shop customer would look for it', $wrong, []);
 t_eq('a service is never moved', category_plan_for(['name' => 'CCTV Camera installation', 'item_type' => 'service', 'cat_name' => '']), null);
-t_eq('a name no rule knows keeps its category', category_plan_for(['name' => 'Nk', 'item_type' => 'product', 'cat_name' => 'Other Accessories']), null);
+t_eq('a name no rule knows keeps its category', category_plan_for(['name' => 'Nk', 'item_type' => 'product', 'cat_name' => 'My Own Shelf']), null);
 
 t_group('Category plan - Apply moves products, Undo puts them back');
 q("INSERT INTO categories (name) VALUES ('Old CCTV test')");
@@ -200,3 +200,17 @@ item_photo_pack_once();
 t_eq('it runs only once', (int)val('SELECT show_on_website FROM items WHERE id = ?', [$sw]), 0);
 if ($p !== '') @unlink(__DIR__ . '/../' . $p);
 t_ok('Update runs it', strpos(file_get_contents(__DIR__ . '/../includes/dbmigrate.php'), 'item_photo_pack_once();') !== false);
+
+t_group('Category plan: one "Security", never also "Security (CCTV)"');
+$cp = fn($name, $cat, $par) => category_plan_for(['name' => $name, 'cat_name' => $cat, 'cat_parent' => $par]);
+t_eq('items left under an old main category move under the new one (same sub name), old subs map to new ones',
+     [$cp('Some Odd Item XYZ', 'Old Sub', 'Security (CCTV)'), $cp('Some Odd Item XYZ', 'Hard Disk (HDD)', 'Security (CCTV)'), $cp('Some Odd Item XYZ', 'Pen Drives', 'Storage Devices'), $cp('Some Odd Item XYZ', 'Graphics Card', 'Computers'), $cp('Some Odd Item XYZ', 'Security (CCTV)', '')],
+     ['Security > Old Sub', 'Security > Surveillance Hard Disk', 'Storage > Pen Drives', 'Desktop > Graphics Card (GPU)', 'Security']);
+t_ok('the AI files new products into the same tree (no old main names in it)', !array_intersect(array_keys(ai_taxonomy()), array_keys(category_plan_old_parents())) && isset(ai_taxonomy()['Security']) && in_array('Other Accessories', ai_taxonomy()['Peripherals'], true));
+q("INSERT INTO categories (name) VALUES ('Security (CCTV)')"); $op = insert_id();
+q("INSERT INTO categories (name, parent_id) VALUES ('Zz Old Sub', ?)", [$op]); $os = insert_id();
+q("INSERT INTO items (name, category_id, selling_price, purchase_price, tax_rate, is_active, item_type) VALUES ('Zz Unknown Gadget 77', ?, 10, 5, 18, 1, 'product')", [$os]); $oi = insert_id();
+category_plan_apply();
+t_eq('Apply: the sub moves under "Security" with its item, and the emptied "Security (CCTV)" is gone', [val('SELECT CONCAT(p.name, " > ", c.name) FROM items i JOIN categories c ON c.id = i.category_id JOIN categories p ON p.id = c.parent_id WHERE i.id = ?', [$oi]), (int)val('SELECT COUNT(*) FROM categories WHERE id = ?', [$op])], ['Security > Zz Old Sub', 0]);
+category_plan_undo();
+t_eq('...and Undo puts the old categories and the item back', [(int)val('SELECT category_id FROM items WHERE id = ?', [$oi]), val('SELECT name FROM categories WHERE id = ?', [$op])], [$os, 'Security (CCTV)']);

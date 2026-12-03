@@ -160,7 +160,18 @@ function category_plan_by_old() {
         'Ink & Refill' => 'Printers & Scanners > Ink Bottle', 'Laser Printer' => 'Printers & Scanners > Printer | Scanner',
         'Ink Tank Printer' => 'Printers & Scanners > Printer | Scanner', 'Antivirus & Software' => 'Software > Antivirus',
         'Cables & Adapters' => 'Connector & Converter > Converter',
+        // the rest of the old AI tree ("Security (CCTV)", "Computers", "Laptops" ...)
+        'Desktop & CPU' => 'Desktop > Desktop | CPU', 'Graphics Card' => 'Desktop > Graphics Card (GPU)', 'Laptop Battery' => 'Laptop > Laptop Accessories',
+        'Dot Matrix Printer' => 'Printers & Scanners > Printer | Scanner', 'Printer Accessories' => 'Printers & Scanners > Printer Accessories',
+        'Stabilizer' => 'Desktop > UPS | UPS Batteries', 'Other Accessories' => 'Peripherals > Other Accessories',
     ];
+}
+
+/** Old main categories -> the one main category that replaces each, so the
+ *  website never shows two of the same ("Security" and "Security (CCTV)"). */
+function category_plan_old_parents() {
+    return ['Security (CCTV)' => 'Security', 'CCTV' => 'Security', 'Computers' => 'Desktop', 'Laptops' => 'Laptop', 'Printers' => 'Printers & Scanners',
+            'Storage Devices' => 'Storage', 'Power & UPS' => 'Desktop', 'Accessories' => 'Peripherals', 'Software & Services' => 'Software'];
 }
 
 /** Where one product goes: 'Main > Sub', 'Main', or null (leave it alone). */
@@ -170,7 +181,21 @@ function category_plan_for(array $it) {
     foreach (category_plan_rules() as [$re, $path]) {
         if (preg_match($re . 'u', $txt)) return $path;
     }
-    return category_plan_by_old()[$it['cat_name'] ?? ''] ?? null;
+    $cat = (string)($it['cat_name'] ?? ''); $par = (string)($it['cat_parent'] ?? ''); $old = category_plan_old_parents();
+    if ($par === 'Security (CCTV)' && $cat === 'Hard Disk (HDD)') return 'Security > Surveillance Hard Disk';
+    if (isset(category_plan_by_old()[$cat])) return category_plan_by_old()[$cat];
+    // still under an old main category: the same sub-category, moved under the new main one
+    if (isset($old[$par])) return $old[$par] . CP_SEP . $cat;
+    if (isset($old[$cat])) return $old[$cat];
+    return null;
+}
+
+/** The whole tree the shop uses now: main => [subs] (also what the AI files new products into). */
+function category_plan_tree() {
+    $t = [];
+    $paths = array_merge(array_column(category_plan_rules(), 1), array_values(category_plan_by_old()));
+    foreach ($paths as $p) { $x = explode(CP_SEP, $p, 2); if (count($x) === 2) $t[$x[0]][$x[1]] = true; }
+    return array_map('array_keys', $t);
 }
 
 /** Every product with its current and planned place. */
@@ -233,7 +258,16 @@ function category_plan_apply() {
             $items[$r['id']] = $r['category_id'] === null ? null : (int)$r['category_id'];
             q('UPDATE items SET category_id = ? WHERE id = ?', [$ids[$r['plan']], $r['id']]);
         }
-        set_setting('category_plan_undo', json_encode(['at' => date('Y-m-d H:i:s'), 'items' => $items, 'moved' => $moved, 'made' => $made]));
+        // the old main categories (and their subs) left empty go, so no one files into them again; Undo brings them back
+        $gone = [];
+        $oldIds = array_map('intval', array_column(all('SELECT id FROM categories WHERE parent_id IS NULL AND name IN (' . implode(',', array_fill(0, count(category_plan_old_parents()), '?')) . ')', array_keys(category_plan_old_parents())), 'id'));
+        foreach ($oldIds as $pid) {
+            foreach (array_merge(all('SELECT id, name, parent_id FROM categories WHERE parent_id = ?', [$pid]), [row('SELECT id, name, parent_id FROM categories WHERE id = ?', [$pid])]) as $c) {
+                if (!$c || val('SELECT 1 FROM items WHERE category_id = ? LIMIT 1', [$c['id']]) || val('SELECT 1 FROM categories WHERE parent_id = ? LIMIT 1', [$c['id']])) continue;
+                q('DELETE FROM categories WHERE id = ?', [$c['id']]); $gone[] = $c;
+            }
+        }
+        set_setting('category_plan_undo', json_encode(['at' => date('Y-m-d H:i:s'), 'items' => $items, 'moved' => $moved, 'made' => $made, 'gone' => $gone]));
         $done();
     } catch (Exception $e) { $fail(); throw $e; }
     return count($items);
@@ -245,6 +279,7 @@ function category_plan_undo() {
     if (!$u) return 0;
     [$done, $fail] = category_plan_tx();
     try {
+        foreach (array_reverse($u['gone'] ?? []) as $c) q('INSERT IGNORE INTO categories (id, name, parent_id) VALUES (?,?,?)', [(int)$c['id'], $c['name'], $c['parent_id']]);   // parents first (reversed)
         foreach ($u['items'] as $id => $cat) q('UPDATE items SET category_id = ? WHERE id = ?', [$cat, (int)$id]);
         foreach ($u['moved'] as $id => $par) q('UPDATE categories SET parent_id = ? WHERE id = ?', [$par, (int)$id]);
         // categories Apply created are removed only when nothing uses them now

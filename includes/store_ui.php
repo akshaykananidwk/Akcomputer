@@ -331,7 +331,7 @@ function store_header($mode = 'home', $title = '', $q = '') {
 function store_nav(array $groups, $active = '') {
     $c = store_ctx(); ?>
 <nav class="dnav" aria-label="Categories"><div class="wrap">
-  <a href="<?= e(base_url('catalog.php')) ?>" class="<?= $active === '' ? 'on' : '' ?>">Home</a>
+  <a class="bybrand<?= $active === '#brands' ? ' on' : '' ?>" href="<?= e(base_url('catalog.php?view=brands')) ?>"><?= store_icon('store') ?>Shop By Brand</a>
   <?php foreach ($groups as $g): ?><a href="<?= e(store_group_url($g['name'])) ?>" class="<?= $active === $g['name'] ? 'on' : '' ?>"><?= e($g['name']) ?></a><?php endforeach; ?>
   <a href="<?= e(base_url('s/')) ?>">Services</a>
 </div></nav>
@@ -349,6 +349,7 @@ function store_nav(array $groups, $active = '') {
   <nav>
     <a href="<?= e(base_url('catalog.php')) ?>"><?= store_icon('home') ?>Home</a>
     <a href="<?= e(base_url('catalog.php?view=cats')) ?>"><?= store_icon('grid') ?>All Categories</a>
+    <a href="<?= e(base_url('catalog.php?view=brands')) ?>"><?= store_icon('store') ?>Shop By Brand</a>
     <a href="<?= e(base_url('catalog.php?view=all&sort=new')) ?>"><?= store_icon('spark') ?>New Arrivals</a>
     <a href="<?= e(base_url('catalog.php?view=wish')) ?>"><?= store_icon('heart') ?>Wishlist</a>
     <a href="<?= e(base_url('catalog.php?view=account')) ?>"><?= store_icon('receipt') ?>My Orders / Track Order</a>
@@ -370,7 +371,8 @@ function store_group_url($g) { return base_url('catalog.php?view=all&g=' . rawur
 
 /** Main groups that actually have products, in the order customers look for them. */
 function store_groups(array $items) {
-    $order = ['security|cctv|camera', 'laptop', 'desktop|computer', 'storage|ssd|ram', 'peripheral|keyboard|mouse', 'printer', 'network|router|wifi', 'cable', 'power|ups', 'display|monitor', 'mobility|accessor'];
+    // the menu order the owner chose; any other main category comes after, biggest first
+    $order = ['^desktop', '^laptop', '^storage', '^display', '^peripheral', '^printer', '^security', '^network', '^software', '^mobility', '^cable', '^connector', '^accessor', '^telecom'];
     $g = [];
     foreach ($items as $it) { $n = store_group($it); if ($n === '') continue; $g[$n] = ($g[$n] ?? 0) + 1; }
     $rank = function ($n) use ($order) { foreach ($order as $i => $re) if (preg_match('/' . $re . '/i', $n)) return $i; return 99; };
