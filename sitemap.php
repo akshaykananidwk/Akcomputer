@@ -29,7 +29,7 @@ function sm_url($loc, $freq, $prio, $lastmod = '') {
 }
 
 $part = get('part');
-$parts = ['main', 'categories', 'brands', 'products', 'prices', 'blog'];
+$parts = ['main', 'categories', 'brands', 'products', 'blog'];   // price pages now point to the product page (canonical); sitemap-prices.xml stays valid but empty
 
 echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
 
@@ -68,7 +68,8 @@ if ($part === 'blog') {
     foreach (all("SELECT id, name, updated_at FROM items WHERE is_active = 1 AND show_on_website = 1 AND item_type <> 'service' ORDER BY id") as $it) sm_url(blog_url($it), 'monthly', '0.6', $it['updated_at']);
 }
 
-if ($part === 'products' || $part === 'prices') {
+if ($part === 'prices') { echo '</urlset>'; exit; }
+if ($part === 'products') {
     $items = all('SELECT id, name, brand, model, created_at FROM items WHERE is_active = 1 AND show_on_website = 1 ORDER BY id');
     foreach ($items as $it) {
         if ($part === 'products') sm_url(seo_product_url($it), 'weekly', '0.8', $it['created_at']);

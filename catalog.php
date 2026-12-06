@@ -346,9 +346,10 @@ $qsKeep = fn(array $set) => 'catalog.php?' . http_build_query(array_filter(array
 // ---------- titles, canonical, robots ----------
 $city = shop_city() ?: 'Dwarka';
 $metaDesc = $ownShop
-    ? $c['app'] . ' — trusted computer and CCTV store in ' . shop_place() . '. Laptops, CCTV cameras, printers, networking, accessories & repairs. ' . count($items) . '+ products with price and stock — order online or on WhatsApp.'
+    ? $c['app'] . ', ' . $city . ': ' . count($items) . '+ products with today\'s price & stock – CCTV cameras, laptops, printers, networking. CCTV installation & repairs. Order on WhatsApp or visit the shop.'
     : $c['app'] . ' — ' . ucfirst(shop_trade()) . (shop_place() !== '' ? ' in ' . shop_place() : '') . '. ' . count($items) . '+ products online — order on WhatsApp.';
-$title = $ownShop ? $c['app'] . ' — Computer & CCTV Store in ' . $city . ' | Laptops, CCTV Cameras, Printers' : $c['app'] . ' — ' . ucfirst(shop_trade()) . (shop_place() !== '' ? ', ' . shop_place() : '');
+// short enough that Google shows all of it; the shop's name + town first (people search "ak computer")
+$title = $ownShop ? $c['app'] . ' ' . $city . ' – Computer, Laptop & CCTV Shop | Price List' : $c['app'] . ' — ' . ucfirst(shop_trade()) . (shop_place() !== '' ? ', ' . shop_place() : '');
 $canon = base_url('') . '/'; $robots = '';
 $hdrMode = 'home'; $hdrTitle = '';
 if ($view === 'all') {

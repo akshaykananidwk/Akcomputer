@@ -26,7 +26,7 @@ t_ok('...but a product photo wins over it', strpos($h2, 'og-image.png') === fals
 $ht = file_get_contents($root . '.htaccess');
 t_ok('unknown addresses get the store\'s own 404 page; the includes folder is closed', strpos($ht, 'RewriteRule ^ 404.php [L]') !== false && strpos(file_get_contents($root . 'includes/.htaccess'), 'Require all denied') !== false && is_file($root . '404.php'));
 $rb = file_get_contents($root . 'robots.txt');
-t_ok('robots.txt lists every sitemap and keeps login / API out', substr_count($rb, 'Sitemap: ') >= 7 && strpos($rb, 'Disallow: /login.php') !== false);
+t_ok('robots.txt lists every sitemap and keeps login / API out', substr_count($rb, 'Sitemap: ') >= 6 && strpos($rb, 'Disallow: /login.php') !== false);
 
 t_group('Launch: cookie notice, analytics only after Accept, no secrets in the page');
 $js = file_get_contents($root . 'assets/store.js');

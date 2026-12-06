@@ -52,7 +52,7 @@ $faqs = [
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e($priceTitle) ?></title>
 <meta name="description" content="<?= e(mb_substr($metaDesc, 0, 300)) ?>">
-<link rel="canonical" href="<?= e($purl) ?>">
+<link rel="canonical" href="<?= e($prodUrl) ?>"><?php /* Search Console: the price page and the product page competed for the same searches (both on page 2) - Google now counts them as one, the product page */ ?>
 <meta property="og:type" content="product">
 <meta property="og:site_name" content="<?= e($app_name) ?>">
 <meta property="og:title" content="<?= e($priceTitle) ?>">

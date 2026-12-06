@@ -272,6 +272,8 @@ function seo_product_snippet(array $it, $price, $inStock, $kind = 'product') {
         if (mb_strlen($title) > 72) $title = seo_short_name($it['name'], 40) . " Price: $p";
     } else {
         $title = "$short – $p in $city | $app";
+        $code = trim((string)($it['model'] ?? '')) ?: (preg_match('/\(([A-Z0-9][A-Z0-9 .\/-]{3,24})\)\s*$/i', (string)$it['name'], $cm) ? trim($cm[1]) : '');
+        if ($code !== '' && stripos($short, $code) === false && preg_match('/\d/', $code) && mb_strlen("$short $code – $p | $app") <= 70) $title = "$short $code – $p | $app";
         if (mb_strlen($title) > 68) $title = "$short – $p | $app";
         if (mb_strlen($title) > 68) $title = seo_short_name($it['name'], 36) . " – $p | $app";
     }
