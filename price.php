@@ -44,20 +44,18 @@ $faqs = [
     'Is installation or service available?' =>
         'Yes, ' . $app_name . ' in ' . shop_city() . ', with both installation and after-sales service.',
 ];
-$metaDesc = $it['name'] . ' price in ' . shop_place() . ': ₹' . money($dp) . ' (' . $monthYear . ') at ' . $app_name . '. ' .
-            ($it['brand'] ? $it['brand'] . ' ' . $it['model'] . '. ' : '') .
-            'Genuine product, warranty, installation & WhatsApp ordering. ' . ($it['cat_name'] ? $it['cat_name'] . ' price list inside.' : '');
+[$priceTitle, $metaDesc] = seo_product_snippet($it, $dp, $inStock, 'price');
 ?><!DOCTYPE html>
-<html lang="gu">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= e($it['name']) ?> Price — ₹<?= money($dp) ?> (<?= e($monthYear) ?>) | <?= e(shop_city()) ?> | <?= e($app_name) ?></title>
+<title><?= e($priceTitle) ?></title>
 <meta name="description" content="<?= e(mb_substr($metaDesc, 0, 300)) ?>">
 <link rel="canonical" href="<?= e($purl) ?>">
 <meta property="og:type" content="product">
 <meta property="og:site_name" content="<?= e($app_name) ?>">
-<meta property="og:title" content="<?= e($it['name']) ?> Price — ₹<?= money($dp) ?> (<?= e($monthYear) ?>)">
+<meta property="og:title" content="<?= e($priceTitle) ?>">
 <meta property="og:description" content="<?= e(mb_substr($metaDesc, 0, 200)) ?>">
 <meta property="og:url" content="<?= e($purl) ?>">
 <?php if ($it['photo']): ?><meta property="og:image" content="<?= e(base_url($it['photo'])) ?>"><?php endif; ?>

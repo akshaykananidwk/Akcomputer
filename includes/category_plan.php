@@ -17,6 +17,7 @@ function category_plan_rules() {
         ['/motherboard|mother board/', 'Desktop > Motherboard'],   // "... M.2 NVMe SSD Support", "... HDMI, VGA"
         ['/hologram/', 'Mobility > Utility'],
         ['/(cctv|camera).*(power supply|smps)|(power supply|smps).*cctv/', 'Security > Power Supply | Adapter'],
+        ['/waterproof cap|rj ?45.*\bcap\b/', 'Security > CCTV Accessories'],   // "... Cap for Outdoor IP Camera Cable" is no camera
         ['/\btoner\b|\bcartridge\b/', 'Printers & Scanners > Toner | DMP Cartridge'],   // "... Toner Cartridge for HP Printers" is no printer
         ['/printer.*cable|a to b cable|usb to printer/', 'Cables > Printer Cables'],
         ['/(usb|kvm).*switch|switch selector|kvm/', 'Peripherals > Extender | Switcher | Splitter'],

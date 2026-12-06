@@ -241,3 +241,53 @@ function seo_services() {
             ]],
     ];
 }
+
+// ---------------------------------------------------------------------------
+//  Search-result text (title + description) people click on. Google shows
+//  about 60 characters of a title and 155 of a description: the short name,
+//  the real price, stock and the shop's name must fit inside that.
+// ---------------------------------------------------------------------------
+/** Name without the model brackets, cut at a word to fit: "CP PLUS 2.4MP Bullet Camera". */
+function seo_short_name($name, $max = 48) {
+    $s = trim(preg_replace('/\s+/', ' ', preg_replace('/\s*\([^()]*(\([^()]*\))?[^()]*\)\s*/', ' ', (string)$name))) ?: trim((string)$name);
+    if (mb_strlen($s) <= $max) return $s;
+    $cut = mb_substr($s, 0, $max); $sp = mb_strrpos($cut, ' ');
+    return rtrim($sp > 20 ? mb_substr($cut, 0, $sp) : $cut, ' ,-–|&');
+}
+/** Rupees for a search result: whole rupees, Indian commas ("₹3,145"). */
+function seo_inr($n) { return '₹' . preg_replace('/\.00$/', '', money(round((float)$n))); }
+/** Cut text at a word to $max characters. */
+function seo_fit($s, $max) {
+    $s = trim(preg_replace('/\s+/', ' ', $s)); if (mb_strlen($s) <= $max) return $s;
+    $cut = mb_substr($s, 0, $max - 1); return rtrim(mb_substr($cut, 0, max(1, (int)mb_strrpos($cut, ' '))), ' ,.;·-') . '…';
+}
+/** [title, description] for a product page. $kind 'product' | 'price'. Real facts only. */
+function seo_product_snippet(array $it, $price, $inStock, $kind = 'product') {
+    require_once __DIR__ . '/item_content.php';
+    $app = setting('app_name', 'AK Computer'); $city = shop_city() ?: 'Dwarka';
+    $short = seo_short_name($it['name']); $p = seo_inr($price);
+    if ($kind === 'price') {
+        $title = "$short Price in $city: $p (" . date('M Y') . ')';
+        if (mb_strlen($title) > 68) $title = "$short Price: $p (" . date('M Y') . ')';
+        if (mb_strlen($title) > 72) $title = seo_short_name($it['name'], 40) . " Price: $p";
+    } else {
+        $title = "$short – $p in $city | $app";
+        if (mb_strlen($title) > 68) $title = "$short – $p | $app";
+        if (mb_strlen($title) > 68) $title = seo_short_name($it['name'], 36) . " – $p | $app";
+    }
+    $facts = [];
+    foreach (ic_facts($it) as [$lab, $val, $key]) {
+        if (in_array($lab, ['Brand', 'Model', 'Warranty', 'Condition'], true)) continue;
+        $facts[] = preg_replace('/\s*\(.*\)$/', '', $val);
+        if (count($facts) === 3) break;
+    }
+    $wm = (int)($it['warranty_months'] ?? 0);
+    // the model number people type ("CP-URC-TC24PL3C") - Google shows it in bold when it matches
+    $model = trim((string)($it['model'] ?? '')) ?: (preg_match('/\(([A-Z0-9][A-Z0-9 .\/-]{3,24})\)\s*$/', (string)$it['name'], $mm) ? trim($mm[1]) : '');
+    $model = stripos($short, $model) === false ? $model : '';
+    $desc = ($model !== '' ? "Model $model. " : '') . ($kind === 'price' ? "Today's price of $short in $city: $p. " : "$p · ")
+          . ($inStock ? "In stock today at $app, $city. " : "Available to order at $app, $city. ")
+          . ($facts ? implode(', ', $facts) . '. ' : '')
+          . ($wm > 0 ? "$wm months warranty · " : '') . 'Genuine, GST bill. Order on WhatsApp or pick up from the shop.';
+    return [$title, seo_fit($desc, 158)];
+}

@@ -104,12 +104,8 @@ $specs = store_specs($it);
 $city = shop_city() ?: 'Dwarka';
 $grp = store_group($it);
 $cond = preg_match('/refurbish/i', $it['name']) ? 'RefurbishedCondition' : (preg_match('/\(old\)|\bused\b|second ?hand/i', $it['name']) ? 'UsedCondition' : 'NewCondition');
-$seoTitle = $it['name'] . ' | ' . $c['app'] . ' ' . $city;
-$metaDesc = 'Buy ' . $label . ' from ' . $c['app'] . ', ' . shop_place() . '.'
-    . ($specs ? ' ' . implode(', ', array_column($specs, 1)) . '.' : '')
-    . ' Price ₹' . money($dp) . ($sk === 'out' ? ', available on order' : ', in stock') . ((int)$it['warranty_months'] > 0 ? ', ' . (int)$it['warranty_months'] . ' months warranty' : '')
-    . '. ' . ($c['own'] ? 'Installation support and ' : '') . 'WhatsApp ordering.';
-if ($it['description']) $metaDesc = mb_substr(trim(preg_replace('/\s+/', ' ', $it['description'])), 0, 160) . ' — ₹' . money($dp) . ' at ' . $c['app'] . ', ' . $city . '.';
+// what Google shows: short name, the real price, stock and the shop - all inside what fits on the screen
+[$seoTitle, $metaDesc] = seo_product_snippet($it, $dp, $sk !== 'out');
 
 if (trim((string)$it['description']) === '') $desc = strtok(ic_description($it), "\n");   // first paragraph of the written description
 // structured data: real values only - price, stock, brand, model, SKU; ratings only from approved reviews
@@ -120,6 +116,10 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $it['
                     'seller' => ['@type' => 'Organization', 'name' => $c['app']]]];
 if ($it['brand']) $ld['brand'] = ['@type' => 'Brand', 'name' => $it['brand']];
 if ($it['model']) $ld['mpn'] = $it['model'];
+// the shop's real return rule (Terms: a faulty piece reported within 48 hours is replaced at the shop) - shown with the price in Google
+$ld['offers']['hasMerchantReturnPolicy'] = ['@type' => 'MerchantReturnPolicy', 'applicableCountry' => 'IN', 'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow',
+    'merchantReturnDays' => 2, 'returnMethod' => 'https://schema.org/ReturnInStore', 'returnFees' => 'https://schema.org/FreeReturn'];
+$ld['offers']['priceValidUntil'] = date('Y-m-d', strtotime('+30 days'));
 if ((int)$it['warranty_months'] > 0) $ld['offers']['warranty'] = ['@type' => 'WarrantyPromise', 'durationOfWarranty' => ['@type' => 'QuantitativeValue', 'value' => (int)$it['warranty_months'], 'unitCode' => 'MON']];
 if ($rvN > 0) {
     $ld['aggregateRating'] = ['@type' => 'AggregateRating', 'ratingValue' => (string)$rvAvg, 'reviewCount' => $rvN, 'bestRating' => '5', 'worstRating' => '1'];

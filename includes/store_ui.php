@@ -589,14 +589,18 @@ function store_landing($kind, $name, array $items, $canonical) {
     $list = store_sort($f !== '' ? array_values(array_filter($items, fn($i) => strcasecmp($kind === 'cat' ? trim((string)$i['brand']) : (string)($i['cat_name'] ?? ''), $f) === 0)) : $items);
     $inStockN = count(array_filter($items, fn($i) => (float)($c['stock'][(int)$i['id']] ?? 0) > 0));
     $topOther = array_slice(array_keys($other), 0, 6);
+    // "from ₹" uses the real starting price of the range, not a stray cap or connector filed with it
+    sort($prices); $from = $prices[(int)floor((count($prices) - 1) * 0.1)];
     if ($kind === 'cat') {
-        $title = $name . ' in ' . $city . ($topOther ? ' – ' . implode(', ', array_slice($topOther, 0, 3)) : '') . ' | ' . $c['app'];
+        $title = $name . ' Price in ' . $city . ' – ' . count($items) . ' Models from ' . seo_inr($from) . ' | ' . $c['app'];
+        if (mb_strlen($title) > 68) $title = $name . ' Price in ' . $city . ' – from ' . seo_inr($from);
         $h1 = $name . ' in ' . $city;
-        $desc = 'Buy ' . $name . ' in ' . shop_place() . ' at ' . $c['app'] . ': ' . count($items) . ' products from ₹' . money(min($prices)) . ($topOther ? ', brands ' . implode(', ', array_slice($topOther, 0, 5)) : '') . '. Price and stock shown, warranty, WhatsApp ordering.';
+        $desc = 'Buy ' . $name . ' in ' . shop_place() . ' at ' . $c['app'] . ': ' . count($items) . ' products from ₹' . money($from) . ($topOther ? ', brands ' . implode(', ', array_slice($topOther, 0, 5)) : '') . '. Price and stock shown, warranty, WhatsApp ordering.';
     } else {
-        $title = $name . ' Products in ' . $city . ' – Price & Stock | ' . $c['app'];
+        $title = $name . ' Price List in ' . $city . ' – ' . count($items) . ' Products | ' . $c['app'];
+        if (mb_strlen($title) > 68) $title = $name . ' Price List in ' . $city . ' | ' . $c['app'];
         $h1 = $name . ' products in ' . $city;
-        $desc = 'Genuine ' . $name . ' products at ' . $c['app'] . ', ' . shop_place() . ': ' . count($items) . ' items' . ($topOther ? ' — ' . implode(', ', array_slice($topOther, 0, 5)) : '') . ', from ₹' . money(min($prices)) . '. Warranty and WhatsApp ordering.';
+        $desc = 'Genuine ' . $name . ' products at ' . $c['app'] . ', ' . shop_place() . ': ' . count($items) . ' items' . ($topOther ? ' — ' . implode(', ', array_slice($topOther, 0, 5)) : '') . ', from ₹' . money($from) . '. Warranty and WhatsApp ordering.';
     }
     $faqs = [
         "What is the price of $name at {$c['app']}?" => count($items) . ' ' . $name . ' products are listed, from ₹' . money(min($prices)) . ' to ₹' . money(max($prices)) . '. Each product shows its current price.',

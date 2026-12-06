@@ -38,3 +38,10 @@ t_ok('API keys / secrets never reach the page', strpos($tail . $h, 'SECRET-KEY-1
 t_group('Launch: the order form is checked on the server too');
 $cat = file_get_contents($root . 'catalog.php');
 t_ok('10-digit mobile, name, address for delivery, 6-digit pincode, max 999 each, bot trap + rate limit', strpos($cat, "preg_match('/^[6-9]\\d{9}\$/', \$mobile)") !== false && strpos($cat, 'min(999, max(1, (int)$cqty))') !== false && strpos($cat, "api_rate_ok('web_order:'") !== false);
+
+t_group('Launch: search results people click (title + description)');
+[$t, $d] = seo_product_snippet(['name' => 'CP PLUS 2.4MP Full HD IR Bullet CCTV Camera with Built-in Mic (3.6mm Lens, 30m IR, IP66) (CP-URC-TC24PL3C-V3)', 'warranty_months' => 24], 1450, true);
+t_ok('title fits Google (≤ 68) with the short name, whole-rupee price and the shop', mb_strlen($t) <= 68 && strpos($t, '₹1,450') !== false && strpos($t, setting('app_name', 'AK Computer')) !== false && strpos($t, '(') === false, $t);
+t_ok('description fits (≤ 158) and says model, price, in stock, warranty', mb_strlen($d) <= 158 && strpos($d, 'CP-URC-TC24PL3C-V3') !== false && strpos($d, 'In stock today') !== false && strpos($d, '24 months warranty') !== false, $d);
+[$t2] = seo_product_snippet(['name' => 'Securus 3MP IP Bullet Camera (SS-X)'], 3144.7, false, 'price');
+t_ok('price page title: "… Price in <town>: ₹3,145 (Mon YYYY)"', strpos($t2, 'Price in') !== false && strpos($t2, '₹3,145 (' . date('M Y') . ')') !== false, $t2);

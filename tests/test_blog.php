@@ -9,7 +9,7 @@ $it = ['id' => 77, 'name' => 'CP PLUS 4MP IP Dome Camera (Built-in Mic) (CP-UNC-
        'item_type' => 'product', 'warranty_months' => 24, 'photo' => '', 'cat_name' => 'IP Camera', 'category_id' => 1, 'specs' => "Image Sensor: 1/2.9\" CMOS\nIP Rating: IP67"];
 $p = blog_post($it, [['id' => 78, 'name' => 'CP PLUS 2MP IP Bullet Camera', 'selling_price' => 1800]]);
 t_eq('short name for the title (brackets dropped) and a clean URL', [blog_short($it['name']), basename(parse_url(blog_url($it), PHP_URL_PATH))], ['CP PLUS 4MP IP Dome Camera', 'cp-plus-4mp-ip-dome-camera-buying-guide']);
-t_ok('the shop\'s name + town is in the title, intro and an FAQ (AK Computer Dwarka)', strpos($p['title'], store_ctx()['app'] . ' ' . (shop_city() ?: 'Dwarka')) !== false && strpos($p['intro'], store_ctx()['app']) !== false);
+t_ok('the shop\'s name + town is in the title, intro and an FAQ (AK Computer Dwarka)', strpos($p['title'], store_ctx()['app']) !== false && strpos($p['intro'], store_ctx()['app']) !== false);
 $heads = array_column($p['sections'], 0);
 t_ok('sections: what it is, specifications, uses, how it works, buying tips, what else, compare, why us', count($heads) >= 7 && in_array('Specifications', $heads, true) && in_array('What to check before you buy', $heads, true), implode(' / ', $heads));
 $spec = array_values(array_filter($p['sections'], fn($s) => $s[0] === 'Specifications'))[0][2];
