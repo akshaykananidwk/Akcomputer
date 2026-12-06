@@ -570,7 +570,7 @@ function store_tail($active = 'home', $index = null) {
     store_bottom_nav($active);
     if ($c['wa']): ?><a class="fab-wa" href="https://wa.me/<?= e($c['wa']) ?>?text=<?= rawurlencode('Hello ' . $c['app'] . '!') ?>" target="_blank" rel="noopener" aria-label="WhatsApp"><?= store_icon('wa') ?></a><?php endif; ?>
 <div class="toast" data-toast role="status"></div>
-<script>window.AKC = <?= json_encode(['wa' => $c['wa'], 'app' => $c['app'], 'ga' => setting('ga4_id'), 'privacy' => base_url('privacy.php'), 'base' => base_url(''), 'idx' => base_url('catalog.php?index=1'),
+<script>window.AKC = <?= json_encode(['wa' => $c['wa'], 'app' => $c['app'], 'ga' => setting('ga4_id'), 'privacy' => base_url('privacy.php'), 'vt' => current_user() ? '' : site_visit_token(), 'base' => base_url(''), 'idx' => base_url('catalog.php?index=1'),
     'syn' => store_synonyms(), 'csrf' => csrf_token(), 'admin' => $c['admin'], 'place' => shop_city(), 'cust' => (bool)$c['cust']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
 <?php if ($index !== null): ?>window.AKC_IDX = <?= json_encode($index, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;<?php endif; ?></script>
 <script src="<?= e(base_url('assets/store.js')) ?>?v=<?= asset_v('store.js') ?>" defer></script>

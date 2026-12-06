@@ -919,19 +919,30 @@ function cat_icon($name) {
  *  own site would inflate the numbers). The hash holds no personal data. */
 function site_visit_track($page = '', $staff = null) {
     if ($staff ?? current_user()) return;   // staff are never counted ($staff = false only in the tests)
-    // only a person opening a page counts: not form posts, the search index /
-    // background fetches, link prefetches - each of those used to add a "view"
+    // a page load alone no longer counts as a visitor: scrapers rotate their address on
+    // every request and pretend to be a browser (120,000 "visitors" a day). People are
+    // counted by the browser itself (visit.php, sent by store.js after 2 seconds on the
+    // page); here only a day total of page loads is kept: robots by name, the rest unconfirmed
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET' || isset($_GET['index']) || isset($_GET['do'])
         || !empty($_SERVER['HTTP_X_REQUESTED_WITH']) || preg_match('/prefetch|prerender/i', ($_SERVER['HTTP_SEC_PURPOSE'] ?? '') . ($_SERVER['HTTP_PURPOSE'] ?? ''))
         || in_array($_SERVER['HTTP_SEC_FETCH_DEST'] ?? 'document', ['empty', 'script', 'image', 'style'], true)) return;
+    $row = site_visit_is_bot((string)($_SERVER['HTTP_USER_AGENT'] ?? '')) ? 'x:all' : 'u:all';
+    try { q('INSERT INTO site_visits (visit_date, visitor_hash, views) VALUES (CURDATE(), ?, 1) ON DUPLICATE KEY UPDATE views = views + 1', [$row]); }
+    catch (Exception $e) { /* table not migrated yet - never break the public site */ }
+}
+/** One page seen by a person, reported by their browser (visit.php). $vid = the browser's own random id. */
+function site_visit_record($vid, $staff = null) {
+    if ($staff ?? current_user()) return false;
     $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
-    $vh = substr(sha1(($_SERVER['REMOTE_ADDR'] ?? '') . '|' . $ua), 0, 38);
-    // search engines, link previews, monitors and scripts are kept apart ("x:") so the report counts people only
-    $vh = site_visit_is_bot($ua) ? 'x:' . $vh : $vh;
-    try {
-        q('INSERT INTO site_visits (visit_date, visitor_hash, views) VALUES (CURDATE(), ?, 1)
-           ON DUPLICATE KEY UPDATE views = views + 1', [$vh]);
-    } catch (Exception $e) { /* table not migrated yet - never break the public site */ }
+    if (site_visit_is_bot($ua)) return false;
+    $vid = preg_match('/^[a-f0-9]{16,40}$/', (string)$vid) ? $vid : (($_SERVER['REMOTE_ADDR'] ?? '') . '|' . $ua);
+    try { q('INSERT INTO site_visits (visit_date, visitor_hash, views) VALUES (CURDATE(), ?, 1) ON DUPLICATE KEY UPDATE views = views + 1', [substr(sha1('v|' . $vid), 0, 38)]); return true; }
+    catch (Exception $e) { return false; }
+}
+/** The day's token the page hands to its browser, so visit.php only takes reports from our own pages. */
+function site_visit_token($day = null) {
+    $k = setting('visit_secret'); if ($k === '') { $k = bin2hex(random_bytes(16)); set_setting('visit_secret', $k); }
+    return substr(hash_hmac('sha256', $day ?? date('Y-m-d'), $k), 0, 20);
 }
 
 /** A robot, not a person: search engines, link previews (WhatsApp, Facebook), uptime monitors, scripts, headless browsers. */
@@ -940,7 +951,7 @@ function site_visit_is_bot($ua) {
         . 'headless|lighthouse|pagespeed|gtmetrix|pingdom|uptime|monitor|statuscake|curl|wget|python|java\/|go-http|okhttp|axios|node-fetch|httpclient|libwww|scrapy|semrush|ahrefs|mj12|dotbot|petal|yandex|baidu|sogou|bytespider|gptbot|claude|ccbot|amazonbot|applebot|duckduck|linkcheck|validator|preview/i', $ua);
 }
 /** SQL: only visits by people (robots are stored with an "x:" mark). */
-function site_visits_people() { return " AND visitor_hash NOT LIKE 'x:%' AND views <= 300"; }   // no person opens 300+ pages in a day: that is a script with a browser's name
+function site_visits_people() { return " AND visitor_hash NOT LIKE 'x:%' AND visitor_hash NOT LIKE 'u:%' AND views <= 300"; }   // no person opens 300+ pages in a day: that is a script with a browser's name
 
 /** Resolve a posted payment_mode code to [payment_method_id|null, bank_account_id|null].
  *  The bank id is kept ONLY for bank-type modes (falling back to the default

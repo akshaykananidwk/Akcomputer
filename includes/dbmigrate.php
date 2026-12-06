@@ -62,7 +62,7 @@ function run_all_migrations() {
     try { require_once __DIR__ . '/expense_ai.php'; expense_fix_once(); } catch (Throwable $e) { log_activity('expense_fix_once_failed', $e->getMessage()); }
     try { require_once __DIR__ . '/item_photo_pack.php'; item_photo_pack_once(); } catch (Throwable $e) { log_activity('item_photo_pack_failed', $e->getMessage()); }
     // the visitor count goes by people only from the first full day after this update
-    if (setting('visits_clean_from') === '') set_setting('visits_clean_from', date('Y-m-d', strtotime('tomorrow')));
+    if (setting('visits_count_ver') !== '2') { set_setting('visits_clean_from', date('Y-m-d', strtotime('tomorrow'))); set_setting('visits_count_ver', '2'); }   // browser-confirmed visitors from tomorrow
     try { require_once __DIR__ . '/item_content.php'; item_content_once(); } catch (Throwable $e) { log_activity('item_content_once_failed', $e->getMessage()); }
     // encrypt any API keys still sitting in the settings table as plaintext
     $enc = function_exists('secrets_encrypt_existing') ? secrets_encrypt_existing() : 0;

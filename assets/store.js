@@ -333,3 +333,18 @@ document.addEventListener('click', function (e) {
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
 })();
+/* Website visitor count: the browser reports a page once a person has had it
+   open for 2 seconds (scrapers that only download pages never do). A random id
+   kept on this device tells visitors apart; it identifies nobody. */
+(function () {
+  var A = window.AKC || {}; if (!A.vt || navigator.webdriver) return;
+  var id = ''; try { id = localStorage.getItem('akcVid') || ''; if (!/^[a-f0-9]{32}$/.test(id)) { id = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); localStorage.setItem('akcVid', id); } } catch (e) { id = ''; }
+  var sent = false;
+  function send() {
+    if (sent || document.visibilityState !== 'visible') return; sent = true;
+    var fd = new FormData(); fd.append('t', A.vt); fd.append('v', id); fd.append('csrf', A.csrf || '');
+    if (!(navigator.sendBeacon && navigator.sendBeacon(A.base + '/visit.php', fd))) fetch(A.base + '/visit.php', { method: 'POST', body: fd, keepalive: true, credentials: 'same-origin' });
+  }
+  setTimeout(send, 2000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') setTimeout(send, 2000); });
+})();

@@ -99,6 +99,7 @@ foreach (glob(dirname(__DIR__) . '/*.php') as $f) {
         'register.php',   // a customer writes their own name and number; rate-limited, adds nothing else
         'reset_password.php',   // the e-mailed reset link: a 256-bit one-time token, 30 minutes, rate-limited
         'manifest.php',   // the app's name and icon for "Install app" - nothing private
+        'visit.php',            // the browser's "a person is looking" ping for the visitor count - records nothing private
         'captcha.php',          // the security-code picture for public forms - nothing private
         '404.php',              // the store's not-found page - public by design
         'blog.php',             // buying guides for the website's products - public by design

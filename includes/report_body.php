@@ -991,7 +991,7 @@ if ($r === 'web_visits') {
     // people only; robots (Google, link previews, monitors) are counted apart and shown below
     $rows = all('SELECT visit_date d, COUNT(*) uniq_visitors, SUM(views) views FROM site_visits
                  WHERE visit_date BETWEEN ? AND ?' . site_visits_people() . ' GROUP BY visit_date ORDER BY visit_date DESC', [$from, $to]);
-    $bots = row("SELECT COUNT(*) u, COALESCE(SUM(views),0) v FROM site_visits WHERE visit_date BETWEEN ? AND ? AND (visitor_hash LIKE 'x:%' OR views > 300)", [$from, $to]);
+    $bots = row("SELECT COUNT(*) u, COALESCE(SUM(views),0) v FROM site_visits WHERE visit_date BETWEEN ? AND ? AND (visitor_hash LIKE 'x:%' OR visitor_hash LIKE 'u:%' OR views > 300)", [$from, $to]);
     $tu = array_sum(array_column($rows, 'uniq_visitors')); $tv = array_sum(array_column($rows, 'views'));
     if (empty($reportPdf)) {
         echo '<div class="grid-stats mb">';
@@ -1009,8 +1009,8 @@ if ($r === 'web_visits') {
     foreach ($rows as $x) echo '<tr><td>' . dmy($x['d']) . '</td><td class="num">' . (int)$x['uniq_visitors'] . '</td><td class="num">' . (int)$x['views'] . '</td></tr>';
     if (!$rows) echo '<tr><td colspan="3" class="muted">No visits recorded in this period yet. (Counting starts once this update is live; staff logins are not counted.)</td></tr>';
     echo '</tbody></table></div>';
-    echo '<p class="muted" style="font-size:12.5px">Robots not counted above (Google and other search engines, WhatsApp / Facebook link previews, monitors, and any "visitor" opening 300+ pages in a day): ' . (int)$bots['u'] . ' robot visitors, ' . (int)$bots['v'] . ' page loads.'
-       . ' A page view is one page opened by a person (searches and background loads are not counted).'
+    echo '<p class="muted" style="font-size:12.5px">Not counted above: ' . (int)$bots['v'] . ' page loads by robots and scrapers (Google, link previews, monitors, and pages downloaded without a real browser looking at them).'
+       . ' A visitor is counted only when a real browser shows the page for 2 seconds or more - the way Google Analytics counts.'
        . (setting('visits_clean_from') !== '' ? ' Days before ' . dmy(setting('visits_clean_from')) . ' were counted the old way, with robots and background loads inside, so they look much bigger.' : '') . '</p>';
 }
 
