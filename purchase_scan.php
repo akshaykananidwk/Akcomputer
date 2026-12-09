@@ -84,6 +84,11 @@ include __DIR__ . '/includes/header.php';
     <button class="btn mt" type="submit">🔍 Read Bill</button>
   </form>
 </div>
+<div class="card">
+  <h2>📋 Or paste the bill lines</h2>
+  <p class="muted mb">Have the items as text (Name | Qty | Rate)? Paste them and the whole purchase is filled in, new items created with proper names.</p>
+  <a class="btn btn-outline" href="purchase_paste.php">📋 Paste Bill Lines</a>
+</div>
 
 <?php if ($review !== null): ?>
 <?php if ($doc): ?>
