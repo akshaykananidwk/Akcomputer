@@ -146,6 +146,19 @@ if (!$public && $_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'review'
 }
 
 // ---------- record payment ----------
+// money received WITH this bill but filed under another party (bills edited to a new party
+// before this was fixed): shown here, moved only when someone presses the button
+$strayPays = (!$public && $sale && $sale['party_id']) ? all("SELECT p.id, p.amount, p.pay_date, p.party_id, COALESCE(pt.name, 'Walk-in (no party)') pname FROM payments p LEFT JOIN parties pt ON pt.id = p.party_id
+    WHERE p.ref_type = 'sale' AND p.ref_id = ? AND p.direction = 'in' AND NOT (p.party_id <=> ?)", [$id, $sale['party_id']]) : [];
+if (!$public && $strayPays && $_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'pay_follow' && can('sales.edit') && can('payments.add')) {
+    foreach ($strayPays as $sp) if ((int)$sp['id'] === (int)post('pid')) {
+        if (is_period_locked($sp['pay_date'])) { flash(period_lock_message(), 'error'); redirect('sale_view.php?id=' . $id); }
+        q('UPDATE payments SET party_id = ? WHERE id = ?', [$sale['party_id'], $sp['id']]);
+        log_activity('payment_party_follow_bill', $sale['invoice_no'] . ': payment #' . $sp['id'] . ' ₹' . money($sp['amount']) . ' moved from ' . $sp['pname'] . ' to party #' . (int)$sale['party_id'] . ' by hand');
+        flash('₹' . money($sp['amount']) . ' is now in this party\'s ledger.');
+    }
+    redirect('sale_view.php?id=' . $id);
+}
 if (!$public && $_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'pay' && can('payments.add')) {
     // A cancelled invoice has no collectible due - without this guard a
     // posted payment bumped its paid AND hit the ledger, drifting the books.
@@ -196,6 +209,16 @@ function copyPay() {
   else window.prompt('Copy this link:', u);
 }
 </script>
+<?php endif; ?>
+<?php if ($strayPays): ?>
+<div class="flash flash-error no-print">⚠️ This bill is paid, but its payment is in <b>another ledger</b> - so <?= e($sale['customer_name'] ?: 'this party') ?>'s ledger shows it as still owed. This happens when a bill is changed to a new party after it was paid.
+  <?php foreach ($strayPays as $sp): ?>
+  <form method="post" style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><?= csrf_field() ?><input type="hidden" name="do" value="pay_follow"><input type="hidden" name="pid" value="<?= (int)$sp['id'] ?>">
+    <span>₹<?= money($sp['amount']) ?> · <?= dmy($sp['pay_date']) ?> · now in: <b><?= e($sp['pname']) ?></b></span>
+    <?php if (can('sales.edit') && can('payments.add')): ?><button class="btn btn-sm" type="submit" onclick="return confirm('Move this ₹<?= money($sp['amount']) ?> payment to this bill\'s party?')">Move it to this bill's party</button><?php endif; ?>
+  </form>
+  <?php endforeach; ?>
+</div>
 <?php endif; ?>
 <div class="page-actions no-print">
   <a class="btn" href="sale_pdf.php?id=<?= $id ?>" target="_blank" rel="noopener">🖨️ Print / PDF</a>

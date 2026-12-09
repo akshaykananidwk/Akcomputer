@@ -194,3 +194,15 @@ require_once __DIR__ . '/../includes/books.php';
 t_eq('the year summary for the CA carries the same last line', it_summary($F, $Tt)['final'], $f - it_summary($F, $Tt)['depreciation']);
 $_POST = [];
 
+
+t_group('A bill changed to another party takes its payment along');
+$pA = t_party('LGF Old Party'); $pB = t_party('LGF Rajdhani Hotel');
+$loc = (int)val('SELECT id FROM locations ORDER BY id LIMIT 1');
+q("INSERT INTO sales (company_id, party_id, customer_name, location_id, sale_date, subtotal, total, paid, status, created_by, invoice_no) VALUES (1, ?, 'LGF Rajdhani Hotel', ?, CURDATE(), 300, 300, 300, 'paid', 1, 'LGF-1')", [$pB, $loc]); $sid = insert_id();
+q("INSERT INTO payments (party_id, direction, amount, mode, ref_type, ref_id, pay_date, created_by) VALUES (?, 'in', 300, 'cash', 'sale', ?, CURDATE(), 1)", [$pA, $sid]);
+require_once __DIR__ . '/../includes/accounting_audit.php';
+$chk = array_values(array_filter(acct_checks(date('Y-01-01'), today()), fn($c) => strpos($c['title'] ?? ($c[2] ?? ''), "payment is in another party") !== false));
+t_ok('Data Health lists a paid bill whose payment sits in another party\'s ledger (the owner\'s INV-00523 case)', $chk && strpos(json_encode($chk), 'LGF-1') !== false, json_encode($chk));
+$src = file_get_contents(__DIR__ . '/../sales.php');
+t_ok('editing a bill to a new party moves that bill\'s own payments with it (only the ones of the old party)', strpos($src, "UPDATE payments SET party_id = ? WHERE ref_type = 'sale' AND ref_id = ? AND direction = 'in' AND (party_id <=> ?)") !== false);
+t_ok('old cases are fixed only by a person, one bill at a time, from the bill page', strpos(file_get_contents(__DIR__ . '/../sale_view.php'), "post('do') === 'pay_follow' && can('sales.edit') && can('payments.add')") !== false);

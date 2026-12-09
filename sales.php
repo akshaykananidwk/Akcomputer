@@ -386,6 +386,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'update') {
            $modeCode, $pmId, $bankAccId, payment_status($total, $paid), post('notes'),
            trim((string)post('delivery_address')) ?: null, $tradeVal, $sid]);
 
+        // Party changed on the bill → the money received WITH this bill goes to the new
+        // party's ledger too (it stayed with the old party / walk-in before, so the new
+        // party showed the bill as owed while the bill said "Paid")
+        if ((int)$party_id !== (int)$sale['party_id']) {
+            $moved = q("UPDATE payments SET party_id = ? WHERE ref_type = 'sale' AND ref_id = ? AND direction = 'in' AND (party_id <=> ?)", [$party_id ?: null, $sid, $sale['party_id'] ?: null])->rowCount();
+            if ($moved) log_activity('payment_party_follow_bill', $sale['invoice_no'] . ": $moved payment(s) party #" . (int)$sale['party_id'] . ' -> #' . (int)$party_id);
+        }
+
         // Mode/bank changed on the bill itself → move this bill's existing
         // ledger entries with it, so the money shows in the right cashbook/
         // bank. Switching TO credit doesn't rewrite anything: money already
