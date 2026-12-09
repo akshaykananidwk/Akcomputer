@@ -228,15 +228,21 @@ function pp_parse($text) {
     }
     return array_values(array_filter($out, fn($r) => $r[0] !== '' && $r[1] > 0));
 }
-/** Existing items this line may be: the exact name first, then the model number, then its words. */
+/** Existing items this line may be - strict, because a wrong match puts the stock on the
+ *  wrong item: the exact name; else the same model number (the whole model, not a piece
+ *  of one: "K1" is not "CTGK1110"); else every word of the name (brand included). */
 function pp_matches($name) {
-    $exact = all('SELECT id, name, model, purchase_price, tax_rate FROM items WHERE is_active = 1 AND LOWER(name) = LOWER(?) LIMIT 1', [$name]);
+    $cols = 'SELECT id, name, model, purchase_price, tax_rate FROM items WHERE is_active = 1 AND ';
+    $exact = all($cols . 'LOWER(name) = LOWER(?) LIMIT 1', [$name]);
     if ($exact) return [$exact, true];
     $model = preg_match('/\(([^()]*\d[^()]*)\)\s*$/', $name, $m) ? trim(preg_replace('/,.*$/', '', $m[1])) : '';
-    foreach (array_filter([$model, bs_best_token($name)]) as $try) {
-        $r = ocr_match_items([$try]);
-        if (!empty($r[0]['matches'])) return [$r[0]['matches'], false];
+    if (mb_strlen($model) >= 3) {
+        $norm = strtoupper(preg_replace('/[\s.\-_\/]+/', '', $model));
+        $byModel = all($cols . "(UPPER(REPLACE(REPLACE(REPLACE(COALESCE(model,''), '-', ''), ' ', ''), '.', '')) = ? OR name LIKE ?) LIMIT 5", [$norm, '%(' . $model . ')%']);
+        if ($byModel) return [$byModel, false];
     }
-    return [bs_match_desc($name), false];
+    $plain = preg_replace(['/\([^()]*\)\s*$/', '/\bpen ?drive\b/i'], ['', 'Flash Drive'], $name);   // a pen drive is a flash drive in the item list
+    $words = array_filter(preg_split('/[\s,.\/\-()]+/u', $plain), fn($w) => mb_strlen($w) >= 2);
+    return [count($words) >= 3 ? bs_match_desc(implode(' ', array_slice($words, 0, 6))) : [], false];
 }
 

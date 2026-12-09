@@ -469,3 +469,14 @@ q("INSERT INTO items (name, model, purchase_price, selling_price, tax_rate, is_a
 t_ok('an item with the same name is found for sure (✅)', $exact && (int)$m[0]['id'] === $ppId);
 [$m2, $ex2] = pp_matches('TIGER 60W Car Charger New Pack (CAR20)');
 t_ok('...a different wording with the same model number is offered as a likely match (🔎), to be checked', !$ex2 && in_array($ppId, array_map('intval', array_column($m2, 'id')), true));
+// the owner's real bill: short codes must never match inside other models
+q("INSERT INTO items (name, model, purchase_price, selling_price, tax_rate, is_active, item_type) VALUES
+   ('PPX Consistent Waves USB Wired Gaming Keyboard (CTGK1110)', 'CTGK1110', 1, 1, 18, 1, 'product'),
+   ('PPX Samsung 16GB DDR4 2666MHz UDIMM Desktop RAM (M378A2K43CB1-CTD)', 'M378A2K43CB1-CTD', 1, 1, 18, 1, 'product'),
+   ('PPX CP PLUS 64GB MicroSD Memory Card (Class 10)', '', 1, 1, 18, 1, 'product'),
+   ('Master 64GB USB 3.2 Flash Drive (USB Type-A) PPX', '', 1, 1, 18, 1, 'product')");
+$wrong = [];
+foreach (['TIGER Car Mobile Holder Stand (K1)', 'TIGER Bike Mobile Holder Stand (K4)', 'GK B1 Extension Board 5 Meter (B1)', 'MASTER 16GB USB Pen Drive'] as $n) { [$m] = pp_matches($n); foreach ($m as $x) if (strpos($x['name'], 'PPX') !== false) $wrong[] = "$n -> {$x['name']}"; }
+t_eq('"K1", "K4", "B1", "16GB" never match a keyboard, RAM or memory card (the owner saw that)', $wrong, []);
+[$m3] = pp_matches('MASTER 64GB USB Pen Drive');
+t_ok('...but "MASTER 64GB USB Pen Drive" finds "Master 64GB USB 3.2 Flash Drive" (pen drive = flash drive)', $m3 && strpos($m3[0]['name'], 'Master 64GB USB 3.2 Flash Drive') === 0);
