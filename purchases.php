@@ -527,7 +527,7 @@ include __DIR__ . '/includes/header.php';
   <div class="duo-card duo-give"><div class="duo-label">Balance Due</div><div class="duo-value">₹ <?= money($sumDueP) ?></div></div>
 </div>
 <div class="page-actions">
-  <?php if (can('purchases.add')): ?><a class="btn" href="purchases.php?action=new">+ New Purchase</a><a class="btn btn-outline" href="purchase_scan.php">📷 Scan Bill</a><?php endif; ?>
+  <?php if (can('purchases.add')): ?><a class="btn" href="purchases.php?action=new">+ New Purchase</a><a class="btn btn-outline" href="purchase_scan.php">📷 Scan Bill</a><a class="btn btn-outline" href="purchase_paste.php">📋 Paste Bill Lines</a><?php endif; ?>
 </div>
 <form method="get" class="filterbar">
   <div><label>From</label><input type="date" name="from" value="<?= e($from) ?>"></div>

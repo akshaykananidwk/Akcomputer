@@ -457,3 +457,15 @@ $want = function () { $bk = 0; foreach (all("SELECT id FROM bank_accounts WHERE 
 $w = $want();
 t_ok('Bank + Cash − Total Payable: the Cash & Bank figures minus every due bill', strpos($plain, '= Bank + Cash − Payable ' . ($w < 0 ? '−₹' . money(-$w) : '₹' . money($w))) !== false, (string)$w);
 t_ok('...shown only to those who may see the whole cash & bank', (bool)preg_match("/if \\(can\\('cashbank\\.viewall'\\)\\) \\{\\s+\\\$bankBal = 0;/", file_get_contents(dirname(__DIR__) . '/includes/report_body.php')));
+
+t_group('Paste Bill Lines: a pasted bill becomes purchase rows');
+require_once __DIR__ . '/../includes/ocr.php';
+require_once __DIR__ . '/../includes/bill_scan.php';
+$pp = pp_parse("ERD 65W USB Type-C Cotton Charging Cable (UC332) | 5 | 90\nCable Protector Ring (Packet)\t40\t1.20\n1\\. MASTER 64GB USB Pen Drive\nQty: 2 | Rate: ₹600 | Amount: ₹1,200\n\nnot a line\nZero | 0 | 5");
+t_eq('"Name | Qty | Rate", tab lines and a name with a "Qty: … | Rate: …" line under it are read; empty / zero lines skipped',
+     $pp, [['ERD 65W USB Type-C Cotton Charging Cable (UC332)', 5.0, 90.0], ['Cable Protector Ring (Packet)', 40.0, 1.2], ['MASTER 64GB USB Pen Drive', 2.0, 600.0]]);
+q("INSERT INTO items (name, model, purchase_price, selling_price, tax_rate, is_active, item_type) VALUES ('PP Tiger 60W Fast Car Charger (CAR20)', 'CAR20', 230, 350, 18, 1, 'product')"); $ppId = insert_id();
+[$m, $exact] = pp_matches('PP Tiger 60W Fast Car Charger (CAR20)');
+t_ok('an item with the same name is found for sure (✅)', $exact && (int)$m[0]['id'] === $ppId);
+[$m2, $ex2] = pp_matches('TIGER 60W Car Charger New Pack (CAR20)');
+t_ok('...a different wording with the same model number is offered as a likely match (🔎), to be checked', !$ex2 && in_array($ppId, array_map('intval', array_column($m2, 'id')), true));

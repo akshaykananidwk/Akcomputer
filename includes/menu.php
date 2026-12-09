@@ -59,6 +59,7 @@ return simple_filter_menu(plan_filter_menu([
         ['mail_bills.php', '📧 Bills by e-mail', 'purchases.add', null, null],
         ['purchase_intel.php', '🛒 What to buy (Purchase Intelligence)', 'purchases.view', null, null],
         ['purchase_scan.php', 'Scan Bill (OCR)', 'purchases.add', null, null],
+        ['purchase_paste.php', 'Paste Bill Lines', 'purchases.add', null, null],
         ['purchase_return.php', 'Purchase Return', 'purchase_return.view', 'purchase_return.php?action=new', 'purchase_return.add'],
     ]],
     ['link', 'expenses.php', 'wallet', 'Expenses', 'expenses.view'],

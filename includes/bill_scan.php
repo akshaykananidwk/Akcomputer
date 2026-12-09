@@ -211,3 +211,32 @@ function bs_best_token($desc) {
     usort($toks, fn($a, $b) => mb_strlen($b) <=> mb_strlen($a));
     return $toks[0];
 }
+
+// ---- Paste Bill Lines (purchase_paste.php) ----
+/** "Name | Qty | Rate [| Amount]" lines (also tabs, or "Qty: 5 | Rate: ₹90" under a name line). */
+function pp_parse($text) {
+    $out = []; $pending = '';
+    foreach (preg_split('/\R/', (string)$text) as $ln) {
+        $ln = trim(str_replace(['₹', 'Rs.', 'Rs '], '', $ln));
+        if ($ln === '' || preg_match('/^(```|text$|#|\d+\\\\?\.\s*$)/i', $ln)) continue;
+        if (preg_match('/qty\s*:?\s*([\d.]+).*?rate\s*:?\s*([\d.,]+)/i', $ln, $m) && $pending !== '') {   // a "Qty: 5 | Rate: 90 | Amount: 450" line under its name
+            $out[] = [$pending, (float)$m[1], (float)str_replace(',', '', $m[2])]; $pending = ''; continue;
+        }
+        $p = array_map('trim', preg_split('/\s*[|\t]\s*/', $ln));
+        if (count($p) >= 3 && is_numeric(str_replace(',', '', $p[1])) && is_numeric(str_replace(',', '', $p[2]))) { $out[] = [$p[0], (float)str_replace(',', '', $p[1]), (float)str_replace(',', '', $p[2])]; $pending = ''; continue; }
+        $pending = preg_replace('/^\d+\s*[\\\\.)]+\s*/', '', $ln);   // "1\. ERD ..." heading -> the name
+    }
+    return array_values(array_filter($out, fn($r) => $r[0] !== '' && $r[1] > 0));
+}
+/** Existing items this line may be: the exact name first, then the model number, then its words. */
+function pp_matches($name) {
+    $exact = all('SELECT id, name, model, purchase_price, tax_rate FROM items WHERE is_active = 1 AND LOWER(name) = LOWER(?) LIMIT 1', [$name]);
+    if ($exact) return [$exact, true];
+    $model = preg_match('/\(([^()]*\d[^()]*)\)\s*$/', $name, $m) ? trim(preg_replace('/,.*$/', '', $m[1])) : '';
+    foreach (array_filter([$model, bs_best_token($name)]) as $try) {
+        $r = ocr_match_items([$try]);
+        if (!empty($r[0]['matches'])) return [$r[0]['matches'], false];
+    }
+    return [bs_match_desc($name), false];
+}
+

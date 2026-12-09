@@ -100,7 +100,7 @@ function in_find_code($name) {
     foreach (preg_split('/[\s,|]+/u', $head) as $tok) {
         $t = trim($tok, " -–.:;");
         if (mb_strlen($t) < 2 || mb_strlen($t) > 20 || !preg_match('/\d/', $t) || !preg_match('/[A-Za-z]/', $t)) continue;
-        if (preg_match('/^\d+(\.\d+)?(gb|tb|mp|w|v|a|mm|hz|mhz|ghz|mah|ah|ml|inch|k|ch|port|m|meter|mtr|pcs|x|th|nd|rd|st|d|mbps|gbps|p|g)$/i', $t)) continue;   // 500GB, 4MP, 450W, 4K, 5D, 4G ...
+        if (preg_match('/^\d+(\.\d+)?(gb|tb|mp|w|v|a|mm|hz|mhz|ghz|mah|ah|ml|inch|k|ch|port|m|meter|mtr|pcs|x|th|nd|rd|st|d|mbps|gbps|p|g|h|hr|hrs)$/i', $t)) continue;   // 500GB, 4MP, 450W, 4K, 5D, 4G, 90H (hours) ...
         if (preg_match('/^(ddr\dl?|usb\d?|h\.26\d\+?|wi-?fi\d\w*|cat\d\w*|ip\d\d|rj\d\d|pc\d|\d+-in-\d+|\d+x\d+|\d+×\d+|type-?c|a4|lga\d+|am\d|i[3579]|core|gen\d)$/i', $t)) continue;
         if (preg_match('/^i[3579]-/i', $t) || preg_match('/^\d+-(port|inch|in|channel|ch|way|pin|core)$/i', $t) || preg_match('/^\d{3}\.\d/', $t) || strpos($t, '/') !== false) continue;   // a processor named inside a laptop name is not the laptop's model
         return $t;
