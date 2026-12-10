@@ -653,7 +653,7 @@ if ($action === 'new' || $action === 'edit') {
 
       <?php $pms = active_payment_methods(); $banks = all('SELECT * FROM bank_accounts WHERE is_active = 1' . bank_hide_sql() . " ORDER BY account_type = 'credit_card', is_default DESC, account_name"); ?>
       <div class="bf-grid c4">
-        <div class="bf-card">
+        <div class="bf-card bf-inline">
           <div class="bf-t"><span class="bf-ico i-orange">🏷️</span>Discount</div>
           <div style="display:flex;gap:6px">
             <input type="number" step="any" inputmode="decimal" id="discount_val" name="discount_val" value="0" oninput="Bill.totals()" style="flex:1">
@@ -671,13 +671,13 @@ if ($action === 'new' || $action === 'edit') {
           <input type="number" step="1" min="0" inputmode="numeric" name="redeem_points" id="redeem_points" value="0" oninput="Bill.totals()">
         </div>
         <?php endif; ?>
-        <div class="bf-card">
+        <div class="bf-card bf-inline">
           <?php if ($isEdit): ?>
           <div class="bf-t"><span class="bf-ico i-green">💵</span>Paid (₹)</div>
           <input type="number" step="any" inputmode="decimal" name="paid" id="paid" value="<?= 0 + $editSale['paid'] ?>" max="<?= 0 + $editSale['total'] ?>">
           <?php else: ?>
-          <div class="bf-t"><span class="bf-ico i-green">💵</span>Paid now (₹) <a href="javascript:payFull()" style="margin-left:auto;font-weight:600;font-size:12.5px">[full]</a></div>
-          <input type="number" step="any" inputmode="decimal" name="paid" id="paid" value="0">
+          <div class="bf-t"><span class="bf-ico i-green">💵</span>Paid now (₹)</div>
+          <div style="display:flex;gap:8px"><input type="number" step="any" inputmode="decimal" name="paid" id="paid" value="0" style="flex:1;min-width:0"><button type="button" class="bf-full" onclick="payFull()">Full</button></div>
           <?php endif; ?>
         </div>
         <div class="bf-card bf-wide">
@@ -804,7 +804,7 @@ if ($action === 'new' || $action === 'edit') {
       </details>
 
       <div class="bf-bottom">
-        <div class="bf-card">
+        <div class="bf-card bf-inline">
           <div class="bf-t"><span class="bf-ico">📝</span>Notes</div>
           <input type="text" name="notes" value="<?= e($preSale['notes'] ?? '') ?>" placeholder="Anything worth writing on the bill">
           <?php if (biz_on('biz_prescription') && !$isEdit): ?>

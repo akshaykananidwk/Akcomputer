@@ -1993,3 +1993,59 @@ details.hr-tools > .in { padding: 0 14px 14px; display: grid; gap: 10px; }
   background: var(--card); border: 1px solid var(--line); color: var(--primary); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; width: 100%; }
 .pay-act.bad { color: var(--bad); }
 .pay-act:active { transform: scale(.97); }
+
+/* =========================================================================
+   v2 look (the owner's design): a soft blue page, a curved gradient header,
+   white rounded cards with a gentle shadow, tinted round icon badges,
+   gradient primary buttons, light-blue secondary buttons, pill highlight on
+   the bottom bar. Only colours, corners and shadows - every page keeps its
+   layout, so nothing moves or stops working.
+   ========================================================================= */
+:root {
+  --primary: #1d5fe0; --primary-dark: #1647b8;
+  --bg: #eef3fb; --border: #e3e9f3; --line: #edf1f8;
+  --radius: 16px; --soft: #e8f0fe; --soft-text: #1d5fe0;
+  --shadow: 0 1px 2px rgba(23,50,110,.04), 0 6px 20px rgba(23,50,110,.07);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --soft: #1e2a44; --soft-text: #9dbcff; --shadow: 0 1px 2px rgba(0,0,0,.3); } }
+:root[data-theme="dark"] { --soft: #1e2a44; --soft-text: #9dbcff; --shadow: 0 1px 2px rgba(0,0,0,.3); }
+body { background: radial-gradient(1200px 500px at 85% -10%, rgba(29,95,224,.10), transparent 60%), var(--bg); background-attachment: fixed; }
+
+.topbar { background: linear-gradient(120deg, #1747c4, #1d5fe0 55%, #2f74f0); border-radius: 0 0 22px 22px; box-shadow: 0 6px 18px rgba(23,71,196,.25); }
+@media (min-width: 1024px) {   /* the desktop bar next to the side menu stays white, with a soft shadow */
+  .topbar { background: var(--card); border-radius: 0 0 18px 18px; box-shadow: var(--shadow); }
+}
+.topbar-title { font-weight: 700; letter-spacing: .1px; }
+
+.card, .bf-card, .stat, .table-wrap { border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow); }
+.list-row { border-radius: 16px; }
+
+.btn { border-radius: 12px; background: linear-gradient(180deg, #2a6cf0, #1a55d6); box-shadow: 0 4px 12px rgba(29,95,224,.25); font-weight: 700; }
+.btn:hover { filter: brightness(1.05); }
+.btn-outline { background: var(--soft); color: var(--soft-text); border: 1px solid transparent; box-shadow: none; }
+.btn-outline:hover { border-color: var(--primary); }
+.btn-danger { background: linear-gradient(180deg, #ef4444, #dc2626); box-shadow: 0 4px 12px rgba(220,38,38,.22); }
+.btn-success { background: linear-gradient(180deg, #10b981, #059669); box-shadow: 0 4px 12px rgba(5,150,105,.22); }
+.btn-muted { background: #64748b; box-shadow: none; }
+
+input[type=text], input[type=number], input[type=date], input[type=datetime-local], input[type=password],
+input[type=tel], input[type=email], input[type=month], input[type=time], input[type=search], select, textarea { border-radius: 12px; border-color: #d9e2ef; }
+
+/* icon badges: rounded squares in a soft tint (blue unless the page picks a colour) */
+.bf-t .bf-ico { width: 34px; height: 34px; border-radius: 11px; font-size: 16px; background: var(--soft); }
+.bf-t { font-size: 14.5px; gap: 10px; }
+
+/* Cash / Credit switch: a white pill with the chosen side filled */
+.cc-toggle { border: 1px solid var(--border); background: var(--card); padding: 3px; gap: 3px; box-shadow: var(--shadow); }
+.cc-toggle button { border-radius: 999px; background: transparent; }
+.cc-toggle button.on-cash, .cc-toggle button.on-credit { background: linear-gradient(180deg, #2a6cf0, #1a55d6); color: #fff; }
+
+/* bottom bar: white, rounded on top, the open page in a soft pill */
+.bottomnav { border-radius: 20px 20px 0 0; box-shadow: 0 -6px 20px rgba(23,50,110,.08); }
+.bottomnav a.active { background: var(--soft); border-radius: 14px; margin: 6px 2px; }
+
+/* a small field with its label on the left (Discount, Paid now, Notes on the bill) */
+.bf-card.bf-inline { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.bf-card.bf-inline .bf-t { margin: 0; white-space: nowrap; }
+.bf-card.bf-inline .bf-t a { margin-left: 0 !important; }
+.bf-full { border: 0; background: var(--soft); color: var(--soft-text); font-weight: 700; border-radius: 10px; padding: 8px 14px; cursor: pointer; }
