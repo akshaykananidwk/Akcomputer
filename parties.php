@@ -267,16 +267,18 @@ if ($action === 'ledger' && $id) {
     include __DIR__ . '/includes/header.php';
     ?>
     <div class="card">
-      <div class="page-actions no-print" style="margin:0 0 10px;justify-content:space-between">
-        <h2 style="margin:0"><?= e($p['name']) ?></h2>
-        <span>
-          <?php if ($p['mobile']): ?>
-          <form method="post" style="display:inline" onsubmit="return confirm('Full statement (PDF) <?= e(show_mobile($p['mobile'])) ?> Send on WhatsApp to')">
-            <?= csrf_field() ?><input type="hidden" name="do" value="statement_wa"><input type="hidden" name="id" value="<?= $p['id'] ?>">
-            <button class="btn btn-sm btn-wa" type="submit">📲 Statement WhatsApp</button>
-          </form>
-          <?php endif; ?>
-          <?php if (is_full_admin() && can('parties.edit')): ?><a class="btn btn-sm btn-outline" href="party_merge.php?keep=<?= (int)$p['id'] ?>">🔀 Merge a duplicate into this</a><?php endif; ?>
+      <h2 style="margin:0 0 10px"><?= e($p['name']) ?></h2>
+      <?php // money in, money out and a new bill first - the things done on this screen every day,
+            // so a party with a long ledger never needs a scroll to the bottom for them ?>
+      <div class="led-main no-print">
+        <?php if (can('payments.add')): ?>
+        <a class="btn btn-success" href="payments.php?action=new&dir=in&party=<?= $p['id'] ?>">⬇ Receive Payment</a>
+        <a class="btn btn-danger" href="payments.php?action=new&dir=out&party=<?= $p['id'] ?>">⬆ Pay</a>
+        <?php endif; ?>
+        <?php if (can('sales.add')): ?><a class="btn btn-outline" href="sales.php?action=new&party=<?= $p['id'] ?>">🧾 New Sale</a><?php endif; ?>
+        <?php if (can('purchases.add')): ?><a class="btn btn-outline" href="purchases.php?action=new&party=<?= $p['id'] ?>">📦 New Purchase</a><?php endif; ?>
+      </div>
+      <div class="led-more no-print">
           <?php
           // Reminder is offered only when there is really something to ask
           // for - a party who owes nothing must never get one by accident
@@ -289,7 +291,7 @@ if ($action === 'ledger' && $id) {
           if ($p['mobile'] && $remDue > 0.009): ?>
           <form method="post" style="display:inline" onsubmit="return confirm('₹<?= money($remDue) ?> payment reminder <?= e(show_mobile($p['mobile'])) ?> Send it to')">
             <?= csrf_field() ?><input type="hidden" name="do" value="collection_reminder"><input type="hidden" name="id" value="<?= $p['id'] ?>">
-            <button class="btn btn-sm btn-wa" type="submit">🔔 Reminder Rs <?= money($remDue) ?></button>
+            <button class="btn btn-sm btn-wa" type="submit">🔔 Reminder ₹<?= money($remDue) ?></button>
           </form>
           <?php endif; ?>
           <?php /* Ringing them is the other half of chasing money, and this is
@@ -298,10 +300,20 @@ if ($action === 'ledger' && $id) {
                     rules and plays the recording - nothing is dialled here. */ ?>
           <?= voice_call_button($p['id'], 'parties.php?action=ledger&id=' . $p['id']) ?>
           <?= voice_bridge_button($p['id'], 'parties.php?action=ledger&id=' . $p['id']) ?>
-          <a class="btn btn-sm btn-outline" href="customer.php?id=<?= $p['id'] ?>">👤 Customer 360</a>
-          <?php if (can('parties.edit')): ?><a class="btn btn-sm btn-outline" href="parties.php?action=edit&id=<?= $p['id'] ?>">✏️ Edit</a><?php endif; ?>
-          <?php if (can('parties.delete')): ?><form method="post" style="display:inline" onsubmit="return confirm('Delete this party? If it has transactions, it will just be made inactive.')"><?= csrf_field() ?><input type="hidden" name="do" value="delete"><input type="hidden" name="id" value="<?= $p['id'] ?>"><button class="btn btn-sm btn-danger" type="submit">✕</button></form><?php endif; ?>
-        </span>
+          <?php if ($p['mobile']): ?>
+          <form method="post" style="display:inline" onsubmit="return confirm('Full statement (PDF) <?= e(show_mobile($p['mobile'])) ?> Send on WhatsApp to')">
+            <?= csrf_field() ?><input type="hidden" name="do" value="statement_wa"><input type="hidden" name="id" value="<?= $p['id'] ?>">
+            <button class="btn btn-sm btn-wa" type="submit">📲 Statement</button>
+          </form>
+          <?php endif; ?>
+          <details class="led-menu"><summary class="btn btn-sm btn-outline">⋯ More</summary>
+            <div>
+              <a class="btn btn-sm btn-outline" href="customer.php?id=<?= $p['id'] ?>">👤 Customer 360</a>
+              <?php if (can('parties.edit')): ?><a class="btn btn-sm btn-outline" href="parties.php?action=edit&id=<?= $p['id'] ?>">✏️ Edit</a><?php endif; ?>
+              <?php if (is_full_admin() && can('parties.edit')): ?><a class="btn btn-sm btn-outline" href="party_merge.php?keep=<?= (int)$p['id'] ?>">🔀 Merge a duplicate into this</a><?php endif; ?>
+              <?php if (can('parties.delete')): ?><form method="post" style="display:inline" onsubmit="return confirm('Delete this party? If it has transactions, it will just be made inactive.')"><?= csrf_field() ?><input type="hidden" name="do" value="delete"><input type="hidden" name="id" value="<?= $p['id'] ?>"><button class="btn btn-sm btn-danger" type="submit">✕ Delete</button></form><?php endif; ?>
+            </div>
+          </details>
       </div>
       <p class="muted">Credit: <?= (int)$p['credit_days'] ?> days · <?= e(show_mobile($p['mobile'])) ?> <?= $p['gstin'] ? '| GSTIN: ' . e($p['gstin']) : '' ?><?= setting('loyalty_enabled') === '1' ? ' | ⭐ ' . (int)$p['loyalty_points'] . ' points' : '' ?></p>
       <?php
@@ -419,8 +431,6 @@ if ($action === 'ledger' && $id) {
     <div class="card no-print">
       <div class="page-actions" style="margin:0">
         <?php if (can('payments.add')): ?>
-        <a class="btn btn-success" href="payments.php?action=new&dir=in&party=<?= $p['id'] ?>">⬇ Receive Payment</a>
-        <a class="btn btn-danger" href="payments.php?action=new&dir=out&party=<?= $p['id'] ?>">⬆ Pay</a>
         <?php
         $saleDue = (float)val("SELECT COALESCE(SUM(total - paid),0) FROM sales WHERE party_id = ? AND status <> 'paid' AND is_cancelled = 0", [$id]);
         $purchDue = (float)val("SELECT COALESCE(SUM(total - paid),0) FROM purchases WHERE party_id = ? AND status <> 'paid'", [$id]);

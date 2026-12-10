@@ -584,7 +584,7 @@ if ($action === 'new' || $action === 'edit') {
           <select name="party_id" id="party_id">
             <option value="">-- Walk-in customer --</option>
             <?php foreach ($parties as $p): ?>
-            <option value="<?= $p['id'] ?>" data-mobile="<?= e($p['mobile']) ?>" data-credit="<?= $p['credit_days'] ?>" data-points="<?= (int)$p['loyalty_points'] ?>"><?= e($p['name']) ?></option>
+            <option value="<?= $p['id'] ?>" data-mobile="<?= e($p['mobile']) ?>" data-credit="<?= $p['credit_days'] ?>" data-points="<?= (int)$p['loyalty_points'] ?>"<?= !$isEdit && (int)get('party') === (int)$p['id'] ? ' selected' : '' ?>><?= e($p['name']) ?></option>
             <?php endforeach; ?>
           </select>
         </div>
@@ -1286,6 +1286,10 @@ if ($action === 'new' || $action === 'edit') {
         }
         Bill.totals();
       });
+      <?php if (!$isEdit && (int)get('party')): ?>
+      // opened from a party's ledger ("🧾 New Sale"): that party is picked - fill its name, mobile and terms
+      (function () { var ps = document.getElementById('party_id'); if (ps.value) ps.dispatchEvent(new Event('change', { bubbles: true })); })();
+      <?php endif; ?>
 
       // ક્રેડિટ લિમિટ અને એડવાન્સ — asked for the moment a party is picked, so
       // the answer is on screen BEFORE the bill is written, not after

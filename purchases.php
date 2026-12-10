@@ -301,7 +301,7 @@ if ($action === 'new' || $action === 'edit') {
             <select name="party_id" id="party_id" required>
               <option value="">-- select --</option>
               <?php foreach ($parties as $p): ?>
-              <option value="<?= $p['id'] ?>" data-credit="<?= $p['credit_days'] ?>" data-mobile="<?= e($p['mobile']) ?>"><?= e($p['name']) ?></option>
+              <option value="<?= $p['id'] ?>" data-credit="<?= $p['credit_days'] ?>" data-mobile="<?= e($p['mobile']) ?>"<?= empty($isEdit) && (int)get('party') === (int)$p['id'] ? ' selected' : '' ?>><?= e($p['name']) ?></option>
               <?php endforeach; ?>
             </select>
             <p class="muted mt"><a href="#" onclick="document.getElementById('qpModal').style.display='block';return false">+ Add new party</a></p>
@@ -504,6 +504,7 @@ if ($action === 'new' || $action === 'edit') {
       }
       // type-to-search over the supplier list; the select stays as it was
       SearchPick.init('party_id', 'Type a supplier name or mobile…');
+      <?php if (!$isEdit && (int)get('party')): ?>(function () { var ps = document.getElementById('party_id'); if (ps.value) ps.dispatchEvent(new Event('change', { bubbles: true })); })();   // opened from the party's ledger<?php endif; ?>
     </script>
     <?php
     include __DIR__ . '/includes/footer.php';

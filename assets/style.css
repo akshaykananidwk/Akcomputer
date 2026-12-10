@@ -2049,3 +2049,14 @@ input[type=tel], input[type=email], input[type=month], input[type=time], input[t
 .bf-card.bf-inline .bf-t { margin: 0; white-space: nowrap; }
 .bf-card.bf-inline .bf-t a { margin-left: 0 !important; }
 .bf-full { border: 0; background: var(--soft); color: var(--soft-text); font-weight: 700; border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+
+/* party ledger: the four everyday buttons in one row on top, the rest small below */
+.led-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+@media (min-width: 700px) { .led-main { display: flex; flex-wrap: wrap; } }
+.led-main .btn { min-height: 46px; }
+.led-more { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; margin-bottom: 8px; }
+.led-menu { position: relative; }
+.led-menu > summary { list-style: none; cursor: pointer; }
+.led-menu > summary::-webkit-details-marker { display: none; }
+.led-menu[open] { flex-basis: 100%; }
+.led-menu > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; padding: 10px; background: var(--bg); border-radius: 14px; }
