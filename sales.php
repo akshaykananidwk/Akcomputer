@@ -577,10 +577,6 @@ if ($action === 'new' || $action === 'edit') {
           <input type="text" name="customer_name" id="customer_name" placeholder="Customer name (blank = walk-in)">
         </div>
         <div class="bf-card">
-          <div class="bf-t"><span class="bf-ico i-orange">🏷️</span>Price Type</div>
-          <select name="price_type" id="price_type"><option value="retail">Retail</option><option value="b2b">B2B</option></select>
-        </div>
-        <div class="bf-card">
           <div class="bf-t"><span class="bf-ico">👥</span>Party
             <span class="bf-req" id="partyReqHint" style="display:none">— required for a Credit bill</span>
             <?php if (can('parties.add')): ?><a href="#" onclick="document.getElementById('qpModal').style.display='block';document.getElementById('qp_name').focus();return false" style="margin-left:auto;font-weight:600;font-size:12.5px">+ New party</a><?php endif; ?>
@@ -608,43 +604,6 @@ if ($action === 'new' || $action === 'edit') {
       </div>
       <?php endif; ?>
       <div id="partyWarn" class="flash flash-info no-print" style="display:none;margin:0 0 12px"></div>
-
-      <div class="bf-grid">
-        <div class="bf-card">
-          <div class="bf-t"><span class="bf-ico">🏢</span>Firm Name</div>
-          <select name="company_id" id="company_id">
-            <?php foreach ($companies as $c): ?>
-            <option value="<?= $c['id'] ?>" data-gst="<?= $c['is_gst'] ?>"><?= e($c['name']) ?><?= $c['is_gst'] ? ' (GST)' : '' ?></option>
-            <?php endforeach; ?>
-          </select>
-        </div>
-        <div class="bf-card">
-          <div class="bf-t"><span class="bf-ico i-green">🏬</span>Godown / Location</div>
-          <select name="location_id" id="location_id">
-            <?php foreach ($locations as $l): ?>
-            <option value="<?= $l['id'] ?>" <?= $l['id'] == $u['location_id'] ? 'selected' : '' ?>><?= e($l['name']) ?></option>
-            <?php endforeach; ?>
-          </select>
-        </div>
-        <div class="bf-card bf-wide">
-          <div class="bf-t"><span class="bf-ico i-purple">📅</span>Payment Terms</div>
-          <!-- The terms are chips rather than a dropdown: they are picked on
-               every bill and the answer has to be readable across a counter.
-               The select underneath is still the value - see Bill.chips(). -->
-          <div class="bf-terms">
-            <div class="bf-terms-chips">
-              <select name="credit_days" id="credit_days">
-                <?php foreach ($terms as $t): ?><option value="<?= $t['days'] ?>"><?= e($t['label']) ?></option><?php endforeach; ?>
-              </select>
-            </div>
-            <div class="bf-terms-due">
-              <label for="due_date">Due On <span class="muted" style="font-weight:normal">— a day here overrides the terms</span></label>
-              <input type="date" name="due_date" id="due_date">
-            </div>
-          </div>
-        </div>
-      </div>
-
 
       <div class="bf-card bf-items" style="margin-bottom:12px">
         <div class="bf-head-row">
@@ -706,14 +665,6 @@ if ($action === 'new' || $action === 'edit') {
           <input type="hidden" name="discount" id="discount" value="0">
           <input type="hidden" name="discount_type" id="discount_type" value="amount">
         </div>
-        <div class="bf-card">
-          <div class="bf-t"><span class="bf-ico">🚚</span>Shipping (₹)</div>
-          <input type="number" step="any" inputmode="decimal" name="shipping" id="shipping" value="<?= 0 + (float)($preSale['shipping'] ?? 0) ?>" oninput="Bill.totals()">
-        </div>
-        <div class="bf-card">
-          <div class="bf-t"><span class="bf-ico i-purple">↕️</span>Adjustment (₹, +/-)</div>
-          <input type="number" step="any" inputmode="decimal" name="adjustment" id="adjustment" value="<?= 0 + (float)($preSale['adjustment'] ?? 0) ?>" oninput="Bill.totals()">
-        </div>
         <?php if (!$isEdit && setting('loyalty_enabled') === '1'): ?>
         <div class="bf-card">
           <div class="bf-t"><span class="bf-ico i-orange">⭐</span>Redeem Points <span class="muted" id="pointsAvail" style="font-weight:normal"></span></div>
@@ -761,8 +712,59 @@ if ($action === 'new' || $action === 'edit') {
            made this screen feel like a form to fill in rather than a bill
            to write. They open when they are wanted, and a bill that HAS
            one opens with it already showing. -->
-      <details class="more-opts no-print"<?= ($tiRows || !empty($preSale['delivery_address'])) ? ' open' : '' ?>>
-        <summary>⚙️ More options — a second payment, a trade-in, a delivery address</summary>
+      <?php // the things set once in a while (price list, firm, godown, credit days, shipping) wait here,
+            // so the counter screen is: customer → items → paid → Save. Closed, they still go with the bill. ?>
+      <details class="more-opts no-print"<?= ($tiRows || !empty($preSale['delivery_address']) || (float)($preSale['shipping'] ?? 0) || (float)($preSale['adjustment'] ?? 0)) ? ' open' : '' ?>>
+        <summary>⚙️ More options — price type, firm, godown, payment terms, shipping, a second payment, trade-in, delivery address</summary>
+      <div class="bf-grid" style="margin-bottom:10px">
+        <div class="bf-card">
+          <div class="bf-t"><span class="bf-ico i-orange">🏷️</span>Price Type</div>
+          <select name="price_type" id="price_type"><option value="retail">Retail</option><option value="b2b">B2B</option></select>
+        </div>
+        <div class="bf-card">
+          <div class="bf-t"><span class="bf-ico">🏢</span>Firm Name</div>
+          <select name="company_id" id="company_id">
+            <?php foreach ($companies as $c): ?>
+            <option value="<?= $c['id'] ?>" data-gst="<?= $c['is_gst'] ?>"><?= e($c['name']) ?><?= $c['is_gst'] ? ' (GST)' : '' ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="bf-card">
+          <div class="bf-t"><span class="bf-ico i-green">🏬</span>Godown / Location</div>
+          <select name="location_id" id="location_id">
+            <?php foreach ($locations as $l): ?>
+            <option value="<?= $l['id'] ?>" <?= $l['id'] == $u['location_id'] ? 'selected' : '' ?>><?= e($l['name']) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="bf-card">
+          <div class="bf-t"><span class="bf-ico">🚚</span>Shipping (₹)</div>
+          <input type="number" step="any" inputmode="decimal" name="shipping" id="shipping" value="<?= 0 + (float)($preSale['shipping'] ?? 0) ?>" oninput="Bill.totals()">
+        </div>
+        <div class="bf-card">
+          <div class="bf-t"><span class="bf-ico i-purple">↕️</span>Adjustment (₹, +/-)</div>
+          <input type="number" step="any" inputmode="decimal" name="adjustment" id="adjustment" value="<?= 0 + (float)($preSale['adjustment'] ?? 0) ?>" oninput="Bill.totals()">
+        </div>
+        <div class="bf-card bf-wide">
+          <div class="bf-t"><span class="bf-ico i-purple">📅</span>Payment Terms</div>
+          <!-- The terms are chips rather than a dropdown: they are picked on
+               every bill and the answer has to be readable across a counter.
+               The select underneath is still the value - see Bill.chips(). -->
+          <div class="bf-terms">
+            <div class="bf-terms-chips">
+              <select name="credit_days" id="credit_days">
+                <?php foreach ($terms as $t): ?><option value="<?= $t['days'] ?>"><?= e($t['label']) ?></option><?php endforeach; ?>
+              </select>
+            </div>
+            <div class="bf-terms-due">
+              <label for="due_date">Due On <span class="muted" style="font-weight:normal">— a day here overrides the terms</span></label>
+              <input type="date" name="due_date" id="due_date">
+            </div>
+          </div>
+        </div>
+      </div>
+
+
         <div class="bf-opts">
           <?php if (!$isEdit): ?>
           <!-- Rs 2,000 cash + Rs 3,000 UPI: the second way to pay -->

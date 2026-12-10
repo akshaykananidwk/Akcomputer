@@ -596,7 +596,12 @@ t_ok('...with words that say what to do', strpos($appJs3, 'Add at least one item
 t_group('the billing screen is short again');
 t_ok('the rare parts of a bill are folded away', strpos($slsUX, 'class="more-opts no-print"') !== false);
 t_ok('...but a bill that HAS one opens with it showing',
-     strpos($slsUX, "(\$tiRows || !empty(\$preSale['delivery_address'])) ? ' open' : ''") !== false);
+     strpos($slsUX, "(\$tiRows || !empty(\$preSale['delivery_address']) || (float)(\$preSale['shipping'] ?? 0) || (float)(\$preSale['adjustment'] ?? 0)) ? ' open' : ''") !== false);
+$posOf = fn($needle) => strpos($slsUX, $needle);
+t_ok('the counter order: mobile, name, party, items, discount, paid, payment mode - then More options (price type, firm, godown, shipping, terms)',
+     $posOf('id="customer_mobile"') < $posOf('id="party_id"') && $posOf('id="party_id"') < $posOf('id="billItems"') && $posOf('id="billItems"') < $posOf('id="paid"')
+     && $posOf('id="paid"') < $posOf('id="payment_mode"') && $posOf('class="more-opts no-print"') < $posOf('id="price_type"') && $posOf('class="more-opts no-print"') < $posOf('id="company_id"')
+     && $posOf('class="more-opts no-print"') < $posOf('id="credit_days"') && $posOf('class="more-opts no-print"') < $posOf('id="shipping"'));
 
 t_group('an alert that repeats is only sent once');
 // The throttle in error_alert() fingerprints the fault. It used to hash the
