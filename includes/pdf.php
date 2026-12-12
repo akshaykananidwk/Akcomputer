@@ -621,7 +621,7 @@ function invoice_pdf_design1($sale, $items) {
     $pdf->grad_rrect($L, $y - 13, 96, 19, 9.5, $C['teal'], $C['blue'], 'h');
     $pdf->text_center($L + 48, $y, 9.5, 'BILL TO:', 'B', [1, 1, 1]);
     $y += 22;
-    $pdf->text($L, $y, 13, $sale['customer_name'] ?: $sale['party_name'] ?: 'Walk-in Customer', 'B', $C['navy']);
+    $pdf->text($L, $y, 13, bill_name($sale), 'B', $C['navy']);
     if ($sale['customer_mobile']) {
         $y += 16;
         pdf_icon_phone($pdf, $L + 5, $y, 10, $C['teal']);
@@ -1014,7 +1014,7 @@ function invoice_pdf_design2($sale, $items) {
     $pdf->text_center($L + 20, $y, 8.5, 'B', 'B', [1, 1, 1]);
     $pdf->text($L + 32, $y, 10, 'BILL TO :', 'B', [1, 1, 1]);
     $y += 20;
-    $pdf->text($L, $y, 13, $sale['customer_name'] ?: $sale['party_name'] ?: 'Walk-in Customer', 'B', $C['navy']);
+    $pdf->text($L, $y, 13, bill_name($sale), 'B', $C['navy']);
     if ($sale['customer_mobile']) { $y += 15; pdf_icon_phone($pdf, $L + 5, $y, 10, $C['purple']); $pdf->text($L + 15, $y, 9.5, $sale['customer_mobile'], '', $C['gray']); }
     if (!empty($sale['party_gstin'])) { $y += 13; $pdf->text($L + 15, $y, 9, 'GSTIN: ' . $sale['party_gstin'], '', $C['gray']); }
 

@@ -425,7 +425,7 @@ if ($planPub): ?>
   <?php if (biz_on('gst_composition')): ?><div style="font-size:11px;margin-top:8px">Composition taxable person, not eligible to collect tax on supplies.</div><?php endif; ?>
   <div class="mb" style="margin-top:26px">
     <div class="inv-billto-pill">BILL TO:</div>
-    <div class="inv-billto-name"><?= e($sale['customer_name'] ?: $sale['party_name'] ?: 'Walk-in Customer') ?></div>
+    <div class="inv-billto-name"><?= e(bill_name($sale)) ?></div>
     <?php if ($sale['customer_mobile']): ?><div class="inv-contact"><?= e($sale['customer_mobile']) ?></div><?php endif; ?>
     <?= $sale['party_gstin'] ? '<div class="muted">GSTIN: ' . e($sale['party_gstin']) . '</div>' : '' ?>
     <?= $sale['party_address'] ? '<div class="muted">' . e($sale['party_address']) . '</div>' : '' ?>

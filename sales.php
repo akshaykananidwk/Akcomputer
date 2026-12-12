@@ -1397,7 +1397,7 @@ $agg = row("SELECT COUNT(*) n,
 $nAll  = (int)$agg['n'];
 $pages = max(1, (int)ceil($nAll / $per));
 $page  = min($page, $pages);
-$sales = all("SELECT s.*, c.name AS company_name, u2.name AS staff_name
+$sales = all("SELECT s.*, c.name AS company_name, u2.name AS staff_name, (SELECT name FROM parties WHERE id = s.party_id) AS party_name
               FROM sales s
               JOIN companies c ON c.id = s.company_id
               JOIN users u2 ON u2.id = s.created_by
@@ -1543,7 +1543,7 @@ if ($parked): ?>
   <?php foreach ($sales as $s):
       $sDue  = $s['is_cancelled'] ? 0.0 : (float)$s['total'] - (float)$s['paid'];
       $sLate = !$s['is_cancelled'] && $sDue > 0.009 && $s['due_date'] && $s['due_date'] < $today;
-      $sWho  = $s['customer_name'] ?: 'Walk-in'; ?>
+      $sWho  = $s['party_id'] ? bill_name($s) : ($s['customer_name'] ?: 'Walk-in'); ?>
     <div class="slcard<?= $s['is_cancelled'] ? ' sl-canc' : ($sLate ? ' sl-late' : ($sDue > 0.009 ? ' sl-due' : ' sl-paid')) ?>">
       <div class="sl-top">
         <div class="sl-who">
@@ -1613,7 +1613,7 @@ if ($parked): ?>
         <td data-l="Invoice"><a href="sale_view.php?id=<?= $s['id'] ?>"><strong><?= e($s['invoice_no']) ?></strong></a></td>
         <td data-l="Date"><?= dmy($s['sale_date']) ?></td>
         <td data-l="Customer"><?= $s['party_id']
-              ? '<a href="parties.php?action=ledger&id=' . (int)$s['party_id'] . '">' . e($s['customer_name'] ?: 'Walk-in') . '</a>'
+              ? '<a href="parties.php?action=ledger&id=' . (int)$s['party_id'] . '">' . e(bill_name($s)) . '</a>'
               : e($s['customer_name'] ?: 'Walk-in') ?></td>
         <td data-l="Phone"><?= $s['customer_mobile'] ? mobile_link($s['customer_mobile']) : '<span class="muted">—</span>' ?></td>
         <td data-l="Firm" class="muted"><?= e($s['company_name']) ?></td>

@@ -206,3 +206,14 @@ t_ok('Data Health lists a paid bill whose payment sits in another party\'s ledge
 $src = file_get_contents(__DIR__ . '/../sales.php');
 t_ok('editing a bill to a new party moves that bill\'s own payments with it (only the ones of the old party)', strpos($src, "UPDATE payments SET party_id = ? WHERE ref_type = 'sale' AND ref_id = ? AND direction = 'in' AND (party_id <=> ?)") !== false);
 t_ok('old cases are fixed only by a person, one bill at a time, from the bill page', strpos(file_get_contents(__DIR__ . '/../sale_view.php'), "post('do') === 'pay_follow' && can('sales.edit') && can('payments.add')") !== false);
+
+t_group('A renamed party shows its new name on its old bills');
+$pr = t_party('Amitbyai'); $sr = t_sale($pr, 840, 840);
+q("UPDATE sales SET customer_name = 'Amitbyai' WHERE id = ?", [$sr]);
+q("UPDATE parties SET name = 'Amitbhai' WHERE id = ?", [$pr]);
+$sv = row('SELECT s.*, p.name party_name FROM sales s LEFT JOIN parties p ON p.id = s.party_id WHERE s.id = ?', [$sr]);
+t_eq('the bill prints the party\'s current name (the owner\'s INV-26-27-00555 case)', bill_name($sv), 'Amitbhai', 0);
+t_eq('a walk-in bill (no party) keeps the name typed on it', bill_name(['party_id' => null, 'party_name' => null, 'customer_name' => 'Ramesh']), 'Ramesh', 0);
+t_eq('no name at all reads Walk-in Customer', bill_name(['party_id' => null, 'customer_name' => '']), 'Walk-in Customer', 0);
+foreach (['sale_view.php', 'includes/pdf.php', 'includes/billimage.php', 'includes/invoice_card_d2.php'] as $f)
+    t_ok("$f prints the bill name from bill_name()", strpos(file_get_contents(__DIR__ . "/../$f"), 'bill_name($sale)') !== false && strpos(file_get_contents(__DIR__ . "/../$f"), "\$sale['customer_name'] ?: \$sale['party_name']") === false);

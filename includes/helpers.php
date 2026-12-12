@@ -783,6 +783,13 @@ function bank_account_balance($bankId) {
 /** Unpaid amount on walk-in bills (no party attached) - can't be collected
  *  via Payment-In (there's no party to pick); shown separately so totals
  *  stay honest instead of silently disagreeing across pages. */
+/** The name printed on a bill: the party's CURRENT name when the bill has a
+ *  party (so renaming or merging a party fixes all its bills), else the name
+ *  typed on the walk-in bill. */
+function bill_name(array $sale) {
+    return (!empty($sale['party_id']) && !empty($sale['party_name']) ? $sale['party_name'] : '') ?: ($sale['customer_name'] ?? '') ?: 'Walk-in Customer';
+}
+
 function walkin_due() {
     return (float)val("SELECT COALESCE(SUM(total - paid), 0) FROM sales WHERE party_id IS NULL AND status <> 'paid' AND is_cancelled = 0");
 }
