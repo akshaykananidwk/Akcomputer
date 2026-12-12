@@ -2291,6 +2291,9 @@ function report_schedule_build_message($s) {
     $locJoin = $s['location_id'] ? ' AND s.location_id = ' . (int)$s['location_id'] : '';
     $today = today();
     switch ($s['report_key']) {
+        case 'day_full':
+            require_once __DIR__ . '/day_report.php';
+            return day_report_message($today, $s['location_id'] ?: null);
         case 'daily':
             $t = row("SELECT COUNT(*) c, COALESCE(SUM(total),0) tot FROM sales WHERE is_cancelled = 0 AND sale_date = ?$locJoin", [$today]);
             $y = row("SELECT COUNT(*) c, COALESCE(SUM(total),0) tot FROM sales WHERE is_cancelled = 0 AND sale_date = DATE_SUB(?, INTERVAL 1 DAY)$locJoin", [$today]);

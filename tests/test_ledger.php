@@ -217,3 +217,14 @@ t_eq('a walk-in bill (no party) keeps the name typed on it', bill_name(['party_i
 t_eq('no name at all reads Walk-in Customer', bill_name(['party_id' => null, 'customer_name' => '']), 'Walk-in Customer', 0);
 foreach (['sale_view.php', 'includes/pdf.php', 'includes/billimage.php', 'includes/invoice_card_d2.php'] as $f)
     t_ok("$f prints the bill name from bill_name()", strpos(file_get_contents(__DIR__ . "/../$f"), 'bill_name($sale)') !== false && strpos(file_get_contents(__DIR__ . "/../$f"), "\$sale['customer_name'] ?: \$sale['party_name']") === false);
+
+t_group('The 10 PM WhatsApp day report');
+require_once __DIR__ . '/../includes/day_report.php';
+$dp = t_party('DayRep Party'); t_sale($dp, 5000, 3000); t_payment($dp, 3000, 'in', 'cash');
+q("INSERT INTO expenses (exp_date, category, amount, mode, location_id, created_by) VALUES (CURDATE(), 'Tea & Water', 60, 'cash', 1, 1)");
+$msg = day_report_message();
+t_ok('it has every part the owner asked for', strpos($msg, '*SALES*') && strpos($msg, '*MONEY RECEIVED*') && strpos($msg, '*PURCHASE*') && strpos($msg, '*EXPENSES*') && strpos($msg, 'To receive') && strpos($msg, 'To pay'), $msg);
+t_ok('today\'s expenses are listed by head', (bool)preg_match('/• Tea & Water: ₹\d/u', $msg));
+t_ok('a scheduled day report builds this message', report_schedule_build_message(['report_key' => 'day_full', 'location_id' => null, 'name' => 'x']) === day_report_message());
+t_ok('a schedule with a send hour waits for it', strpos(file_get_contents(__DIR__ . '/../includes/cron_jobs.php'), "(int)date('G') < (int)\$sch['send_hour']") !== false);
+t_ok('Update sets up the 10 PM report once, to the admin\'s mobile', strpos(file_get_contents(__DIR__ . '/../includes/dbmigrate.php'), "'day_full', 'daily', ?, ?, 22)") !== false);

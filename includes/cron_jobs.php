@@ -22,7 +22,7 @@ function cron_jobs() {
         'settle_promises' => ['🤝 Promise-to-Pay Check', 'Marks each promised payment kept or broken once its day arrives', 180, null],
         'amc_renewals' => ['🔄 AMC / Recurring Billing', 'Generates AMC invoices due today and WhatsApps the bill', 60, null],
         'wishes' => ['🎂 Birthday & Anniversary Wishes', 'WhatsApp wishes to parties on their special day', 60, null],
-        'report_schedules' => ['📊 Auto Reports', 'Scheduled WhatsApp report digests (daily / weekly / monthly)', 60, null],
+        'report_schedules' => ['📊 Auto Reports', 'Scheduled WhatsApp report digests (daily / weekly / monthly), each at its own hour', 15, null],
         'net_expiry' => ['🌐 Internet Expiry Alerts', 'Connection expiring in 7/1/0 days → alert shop + customer', 180, null],
         'estimate_followup' => ['📋 Quotation Follow-ups', 'One gentle nudge N days after an unanswered quotation', 360,
             fn() => setting('estimate_followup_enabled', '1') === '1'],
@@ -363,6 +363,7 @@ function cron_job_report_schedules() {
             || ($sch['frequency'] === 'weekly' && (int)date('w') === (int)$sch['day_of_week'])
             || ($sch['frequency'] === 'monthly' && (int)date('j') === (int)$sch['day_of_month']);
         if (!$isDue) continue;
+        if (isset($sch['send_hour']) && (int)date('G') < (int)$sch['send_hour']) continue;   // e.g. the 10 PM day report
         if (send_whatsapp($sch['recipient_mobile'], report_schedule_build_message($sch))) {
             q('UPDATE report_schedules SET last_run_at = NOW() WHERE id = ?', [$sch['id']]);
             $sent++;
