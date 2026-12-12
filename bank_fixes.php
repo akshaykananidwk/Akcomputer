@@ -68,6 +68,8 @@ $more = ['2026-11' => [
              [['exp', '2026-10-07', 1027.82, 706.82], ['adj', '2026-10-25', 320.80, 'add']]],
     'o_adj51' => ['🔁 30-10 "Balance adjusted −₹51.44" → the two real lines', 'That day the bank paid ₹70 (vyapar.17787) and got ₹18.56 from Razorpay: ₹70 − ₹18.56 = ₹51.44. Same balance, now readable.',
              [['adj', '2026-10-30', 51.44, 'reduce'], ['newexp', '2026-10-30', 70, $cat0, 'vyapar.17787 (UPI out)'], ['newinc', '2026-10-30', 18.56, 'Razorpay payout']]],
+    'o_rest390' => ['➕ The last ₹390: "Balance adjusted +₹390" on 31-10 (asked for by the owner on 12-12-2026)', 'Left after every line was matched: 17-10 ₹45,760 written vs ₹47,900 received from 7567194808 (−₹2,140), ₹2,000 paid to 9427772317 (+₹2,000), ₹250 from mdhussainpropatro (−₹250). Once those three are known, delete this and enter them properly.',
+             [['newadj', '2026-10-31', 390, 'add', 'Bank check Oct 2026: 17-10 ₹2,140, ₹2,000 to 9427772317, ₹250 mdhussainpropatro - not yet explained']]],
     'o_adj716' => ['🗑️ Remove "Balance adjusted −₹716" (16-10)', 'No bank line is behind it. The small UPI payments below are what really left the bank.',
              [['adj', '2026-10-16', 716, 'reduce']]],
     'o_s21a' => ['❓ 21-10 Owner Drawings ₹130', 'No bank line for it.', [['exp', '2026-10-21', 130, null]], true],
@@ -90,7 +92,7 @@ $find = function ($op) use ($findExp, $findAdj, $bankId) {
         case 'pay': return all('SELECT * FROM payments WHERE pay_date = ? AND ABS(amount - ?) < 0.005 AND direction = ? AND bank_account_id = ?', [$op[1], $op[2], $op[3], $bankId]);
         case 'b2b': return all("SELECT * FROM money_transfers WHERE txn_type = 'bank_to_bank' AND status = 'done' AND from_bank_id = ? AND txn_date = ? AND ABS(amount - ?) < 0.005", [$bankId, $op[1], $op[2]]);
     }
-    return [['id' => 0]];   // newexp / newinc: nothing to find
+    return [['id' => 0]];   // newexp / newinc / newadj: nothing to find
 };
 // a bank line with no entry: an expense or other income on this bank
 $addLine = function ($kind, $d, $amt, $note, $cat = null) use ($bankId, $bankPm, $u) {
@@ -152,6 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bank) {
             elseif ($op[0] === 'pay') { $set = $op[4]; q('UPDATE payments SET ' . implode(', ', array_map(fn($c) => "$c = ?", array_keys($set))) . ' WHERE id = ?', [...array_values($set), $r['id']]); }
             elseif ($op[0] === 'newexp') $addLine('exp', $op[1], $op[2], $op[4], $op[3]);
             elseif ($op[0] === 'newinc') $addLine('in', $op[1], $op[2], $op[3]);
+            elseif ($op[0] === 'newadj') q("INSERT INTO money_transfers (txn_type, amount, adjust_dir, to_bank_id, txn_date, notes, status, created_by) VALUES ('bank_adjust', ?, ?, ?, ?, ?, 'done', ?)", [$op[2], $op[3], $bankId, $op[1], $op[4], $u['id']]);
             elseif ($do === $key . '_cash') q("UPDATE expenses SET mode = 'cash', bank_account_id = NULL, payment_method_id = (SELECT id FROM payment_methods WHERE code = 'cash' LIMIT 1) WHERE id = ?", [$r['id']]);
             elseif ($op[3] === null) q('DELETE FROM expenses WHERE id = ?', [$r['id']]);
             else q('UPDATE expenses SET amount = ? WHERE id = ?', [$op[3], $r['id']]);
@@ -213,7 +216,7 @@ include __DIR__ . '/includes/header.php';
   <h2>🏦 <?= e($page_title) ?></h2>
   <div style="display:flex;gap:6px;margin:6px 0 10px"><a class="btn btn-sm <?= $m === '2026-10' ? '' : 'btn-outline' ?>" href="bank_fixes.php?m=2026-10">October</a><a class="btn btn-sm <?= $m === '2026-11' ? '' : 'btn-outline' ?>" href="bank_fixes.php?m=2026-11">November</a></div>
   <?php if ($m === '2026-10'): ?>
-  <p class="muted">Statement: Bank of Baroda ...41902 · opening ₹11,866.00 (same in the books) · closing <b>₹26,786.41</b> (231 lines, every balance checked). The books showed ₹22,555.41 on 31-10. With every button below pressed, only the ₹2,140 of 17-10 is left.</p>
+  <p class="muted">Statement: Bank of Baroda ...41902 · opening ₹11,866.00 (same in the books) · closing <b>₹26,786.41</b> (231 lines, every balance checked). The books showed ₹22,555.41 on 31-10. With every button below pressed, only ₹390 is left (17-10 ₹2,140, ₹2,000 and ₹250 - see below).</p>
   <?php else: ?>
   <p class="muted">Statement: Bank of Baroda ...41902 · opening ₹26,786.41 · closing <b>₹2,31,611.90</b> (212 lines, every balance checked). The books showed ₹2,28,180.90 on 30-11.</p>
   <?php endif; ?>
