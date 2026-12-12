@@ -40,8 +40,40 @@ $fixes = [
 $findExp = function ($date, $amt) use ($bankId) {
     return all('SELECT * FROM expenses WHERE exp_date BETWEEN DATE_SUB(?, INTERVAL 1 DAY) AND DATE_ADD(?, INTERVAL 1 DAY) AND ABS(amount - ?) < 0.005 AND (bank_account_id = ? OR mode <> \'cash\')', [$date, $date, $amt, $bankId]);
 };
+// step 2 (after the owner's second ledger, 12-12-2026): each needs every row found exactly once,
+// all change together, and the old rows are kept in the log as proof
+$more = [
+    'fb' => ['✏️ 12-11 Marketing ₹440.80 → ₹448.40, and remove "Balance adjusted −₹7.60" (14-11)', 'Facebook Ads took ₹448.40 from the bank on 11-11. The −₹7.60 adjustment was covering that gap. Bank balance does not change.',
+             [['exp', '2026-11-12', 440.80, 448.40], ['adj', '2026-11-14', 7.60, 'reduce', null]]],
+    'adj3' => ['🗑️ Remove 3 balance adjustments: +₹31 (06-11), +₹2.21 (25-11), −₹307.16 (25-11)', 'No bank line is behind them; they only hid differences that are now fixed line by line.',
+             [['adj', '2026-11-06', 31, 'add', null], ['adj', '2026-11-25', 2.21, 'add', null], ['adj', '2026-11-25', 307.16, 'reduce', null]]],
+    'own' => ['❓ 11-11 Owner Drawings ₹288 + Personal Misc ₹60', 'No bank line for these. The ₹40 (09-11) + ₹175 + ₹115 (10-11) UPI payments are now in the books. If ₹288/₹60 are the same spends → remove them. If they were paid in cash → move them to Cash.',
+             [['exp', '2026-11-11', 288, null], ['exp', '2026-11-11', 60, null]]],
+];
+$findAdj = function ($date, $amt, $dir) use ($bankId) {
+    return all("SELECT * FROM money_transfers WHERE txn_type = 'bank_adjust' AND to_bank_id = ? AND txn_date = ? AND adjust_dir = ? AND ABS(amount - ?) < 0.005", [$bankId, $date, $dir, $amt]);
+};
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bank) {
     $do = (string)post('do');
+    $key = preg_replace('/_cash$/', '', $do);
+    if (isset($more[$key]) && empty($done[$key])) {
+        $rows = [];
+        foreach ($more[$key][2] as $op) {
+            $f = $op[0] === 'exp' ? array_values(array_filter($findExp($op[1], $op[2]), fn($e) => $e['exp_date'] === $op[1])) : $findAdj($op[1], $op[2], $op[3]);
+            if (count($f) !== 1 || is_period_locked($op[1])) { flash('₹' . money($op[2]) . ' on ' . dmy($op[1]) . (count($f) !== 1 ? ' was not found exactly once' : ' is in a locked period') . ' - nothing was changed. Fix it by hand.', 'error'); redirect('bank_fixes.php'); }
+            $rows[] = [$op, $f[0]];
+        }
+        db()->beginTransaction();
+        foreach ($rows as [$op, $r]) {
+            if ($op[0] === 'adj') q('DELETE FROM money_transfers WHERE id = ?', [$r['id']]);
+            elseif ($do === $key . '_cash') q("UPDATE expenses SET mode = 'cash', bank_account_id = NULL, payment_method_id = (SELECT id FROM payment_methods WHERE code = 'cash' LIMIT 1) WHERE id = ?", [$r['id']]);
+            elseif ($op[3] === null) q('DELETE FROM expenses WHERE id = ?', [$r['id']]);
+            else q('UPDATE expenses SET amount = ? WHERE id = ?', [$op[3], $r['id']]);
+        }
+        db()->commit();
+        $mark($key, ($do === $key . '_cash' ? 'moved to cash: ' : 'done: ') . json_encode(array_column($rows, 1), JSON_UNESCAPED_UNICODE));
+        flash('Done.'); redirect('bank_fixes.php');
+    }
     if ($do === 'interest' && empty($done['interest'])) {
         if (is_period_locked('2026-11-01')) { flash(period_lock_message(), 'error'); redirect('bank_fixes.php'); }
         q("INSERT INTO money_transfers (txn_type, amount, adjust_dir, to_bank_id, txn_date, notes, status, created_by, counter) VALUES ('bank_adjust', 219, 'add', ?, '2026-11-01', 'Bank interest (statement 01-11-2026)', 'done', ?, 'income')", [$bankId, $u['id']]);
@@ -84,16 +116,20 @@ $bankOnly = [
     ['out23', '2026-11-23', 500, '9409340572 (UPI out)'], ['out09', '2026-11-09', 40, 'vyapar.17292 (UPI out)'],
     ['out10a', '2026-11-10', 175, 'gpay-1220421 (UPI out)'], ['out10b', '2026-11-10', 115, 'gpay-1220421 (UPI out)'],
     ['out26a', '2026-11-26', 20, 'gpay-1125836 (UPI out)'], ['out26b', '2026-11-26', 20, 'gpay-1220421 (UPI out)'],
+    ['inrz16', '2026-11-16', 96.66, 'Razorpay payout - a ₹99 online payment after fee; no receipt for it in the books'],
+    ['inrz25', '2026-11-25', 1.73, 'Razorpay paid ₹96.61 + ₹2.12 = ₹98.73; the books have ₹97 (INV-26-27-00479)'],
+    ['inrz26', '2026-11-26', 193.32, 'Razorpay paid ₹22,805.96 = Ravi Baraiya ₹22,612.64 + ₹96.66 + ₹96.66; these two ₹96.66 have no receipt'],
+    ['in05', '2026-11-05', 1, 'IMPS from Reliance (account check)'], ['in09', '2026-11-09', 2, 'Google (payment check)'],
 ];
+// a line the books already have (entered by hand on the Expenses / Payment-In pages) shows as done
+$have = [];
+foreach (all("SELECT exp_date d, amount a FROM expenses WHERE bank_account_id = ? AND exp_date LIKE '2026-11-%'", [$bankId]) as $r) $have['out|' . $r['d'] . '|' . (float)$r['a']][] = 1;
+foreach (all("SELECT pay_date d, amount a FROM payments WHERE direction = 'in' AND bank_account_id = ? AND pay_date LIKE '2026-11-%' UNION ALL SELECT txn_date, amount FROM money_transfers WHERE txn_type = 'bank_adjust' AND adjust_dir = 'add' AND to_bank_id = ? AND txn_date LIKE '2026-11-%'", [$bankId, $bankId]) as $r) $have['in|' . $r['d'] . '|' . (float)$r['a']][] = 1;
 // entries in the books that no bank line explains - only a person knows; open and check
 $softOnly = [
-    ['vraj', '01-11 Receipt - Vraj Hospital ₹4,450', 'Not in the bank in November. Was it cash, or October? If cash, change its mode to Cash.', 'payments.php'],
-    ['walk1100', '28-11 Receipt - Walk-in ₹1,100', 'INV-26-27-00488 also has ₹1,100 that day; the bank got ₹1,100 once. Probably written twice.', 'payments.php'],
-    ['cw1100', '26-11 Cash withdrawn ₹1,100', 'No withdrawal on the statement.', 'cash_bank.php'],
-    ['own288', '11-11 Owner Drawings ₹288 and Personal Misc ₹60', 'No exact bank line; the ₹175 + ₹115 + ₹40 UPI payments above may be these.', 'expenses.php'],
-    ['adj', 'Balance adjusted: +₹31 (06-11), −₹7.60 (14-11), +₹2.21 & −₹307.16 (25-11), −₹1,100 (29-11)', 'Adjustments that hide differences. The −₹1,100 is the ₹500 + ₹600 UPI paid on 26-11 - better written as an expense. Remove the others once the rest is fixed.', 'cash_bank.php'],
-    ['rzp', 'Razorpay: Ravi Baraiya ₹22,612.64 (23-11) vs ₹22,805.96 received 26-11; small ₹96.66 (16-11), ₹96.61 + ₹2.12 (25-11)', 'Razorpay pays out after its fee and groups payments - check the payout in the Razorpay dashboard.', 'payments.php'],
-    ['oct', 'Opening balance on 01-11: books ₹22,555.41, bank ₹26,786.41 (₹4,231 short)', 'This difference is from October or before - send the October statement to check it.', 'cash_bank.php'],
+    ['vraj', '01-11 Receipt - Vraj Hospital ₹4,450', 'Not in the November statement. ₹4,450 − ₹4,231 (opening short) = ₹219, so it most likely came into the bank in October. Send the October statement to confirm before changing it.', 'payments.php'],
+    ['walk1100', '28-11 Receipt - Walk-in ₹1,100 and 26-11 Cash withdrawn ₹1,100', 'INV-26-27-00488 also has ₹1,100 on 28-11; no withdrawal on the statement. The two cancel out, so the bank balance is right either way. If the receipt was written twice, delete both together.', 'payments.php'],
+    ['oct', 'Opening balance on 01-11: books ₹22,555.41, bank ₹26,786.41 (₹4,231 short)', 'From October or before - send the October statement and the October Bank Ledger CSV.', 'cash_bank.php'],
 ];
 $page_title = 'Bank check — November 2026';
 include __DIR__ . '/includes/header.php';
@@ -114,10 +150,16 @@ include __DIR__ . '/includes/header.php';
     <div><?php if (!empty($done[$k])): ?><span class="badge badge-ok">✓ Done</span><div class="muted" style="font-size:12px"><?= e($done[$k]) ?></div>
     <?php else: ?><form method="post" onsubmit="return confirm('Apply this change to the books?')"><?= csrf_field() ?><input type="hidden" name="do" value="<?= $k ?>"><input type="hidden" name="bank" value="<?= $bankId ?>"><button class="btn btn-sm">Apply</button></form><?php endif; ?></div></div>
   <?php endforeach; ?>
+  <?php foreach ($more as $k => [$t, $why]): ?>
+  <div class="bfx"><div class="bfx-m"><b><?= e($t) ?></b><div class="muted" style="font-size:13px"><?= e($why) ?></div></div>
+    <div><?php if (!empty($done[$k])): ?><span class="badge badge-ok">✓ Done</span>
+    <?php else: ?><form method="post" onsubmit="return confirm('Apply this change to the books?')"><?= csrf_field() ?><input type="hidden" name="bank" value="<?= $bankId ?>"><button class="btn btn-sm" name="do" value="<?= $k ?>"><?= $k === 'own' ? 'Same spends - remove' : 'Apply' ?></button><?php if ($k === 'own'): ?> <button class="btn btn-sm btn-outline" name="do" value="own_cash">Paid in cash</button><?php endif; ?></form><?php endif; ?></div></div>
+  <?php endforeach; ?>
 </div>
 
 <div class="card"><h3>2. In the bank, not in the books — say what it was</h3>
-  <?php foreach ($bankOnly as [$k, $d, $amt, $narr]): $key = 'line_' . $k; $in = strpos($k, 'in') === 0; ?>
+  <?php foreach ($bankOnly as [$k, $d, $amt, $narr]): $key = 'line_' . $k; $in = strpos($k, 'in') === 0; $hk = ($in ? 'in|' : 'out|') . $d . '|' . (float)$amt;
+    if (empty($done[$key]) && !empty($have[$hk])) { array_pop($have[$hk]); $done[$key] = 'already in the books'; } ?>
   <div class="bfx"><div class="bfx-m"><b><?= dmy($d) ?> · <?= $in ? '+' : '−' ?>₹<?= money($amt) ?></b><div class="muted" style="font-size:13px"><?= e($narr) ?></div></div>
     <div><?php if (!empty($done[$key])): ?><span class="badge badge-ok">✓ <?= e($done[$key]) ?></span>
     <?php elseif ($in): ?>
@@ -128,7 +170,6 @@ include __DIR__ . '/includes/header.php';
         <select name="category" style="max-width:190px"><?php foreach (expense_categories() as $c): ?><option <?= $c === 'Business Miscellaneous' ? 'selected' : '' ?>><?= e($c) ?></option><?php endforeach; ?></select><button class="btn btn-sm">Add expense</button></form>
     <?php endif; ?></div></div>
   <?php endforeach; ?>
-  <p class="muted" style="font-size:12.5px">Tiny lines left out on purpose: ₹1 (Reliance), ₹2 Google, Play Store −₹2/+₹2.</p>
 </div>
 
 <div class="card"><h3>3. In the books, not in the bank — please check</h3>
