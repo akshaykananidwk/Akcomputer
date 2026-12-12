@@ -67,6 +67,7 @@ return simple_filter_menu(plan_filter_menu([
         ['cash_bank.php', 'Cash & Bank Overview', null, null, null],
         ['upi.php', '📲 UPI received (from the shop phone)', 'payments.add', null, null],
         ['bank_import.php', '🏦 Bank statement import', 'accounting.view', null, null],
+        ['bank_fixes.php', '🏦 Bank check: November 2026', 'cashbank.adjust', null, null],
         ['day_close.php', '🌙 Day closing', 'dayclose.view', null, null],
         ['cheques.php', '🧾 Cheque register', 'cheques.view', null, null],
         ['my_collections.php', '🏃 Today collections (mobile)', 'payments.view', null, null],
