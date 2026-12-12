@@ -5,10 +5,18 @@ $st = require __DIR__ . '/../includes/bank_stmt_nov2026.php';
 t_eq('all 212 statement lines are in', count($st), 212, 0);
 t_eq('they add up to the statement: 26,786.41 -> 2,31,611.90', round(array_sum(array_column($st, 1)), 2), 204825.49);
 $src = file_get_contents(__DIR__ . '/../bank_fixes.php');
+$oc = require __DIR__ . '/../includes/bank_stmt_oct2026.php';
+t_eq('October: all 231 statement lines are in', count($oc), 231, 0);
+t_eq('October adds up to the statement: 11,866.00 -> 26,786.41', round(array_sum(array_column($oc, 1)), 2), 14920.41);
+t_ok('a ticked bank line becomes an expense when money went out, income when it came in', strpos($src, "\$addLine(\$kind === 'out' ? 'exp' : 'in'") !== false);
+t_ok('a moved payment date is checked against the period lock too', strpos($src, "\$dates[] = \$op[4]['pay_date']") !== false);
 t_ok('only the admin can use it', strpos($src, "require_perm('cashbank.adjust')") !== false && strpos($src, 'is_full_admin()') !== false);
 $post = strpos($src, "if (\$_SERVER['REQUEST_METHOD'] === 'POST' && \$bank)");
 preg_match_all('/(UPDATE expenses|DELETE FROM|INSERT INTO (expenses|money_transfers))/', $src, $m, PREG_OFFSET_CAPTURE);
-t_ok('books change only on a POST (the owner pressing a button)', $post && count($m[0]) >= 7 && min(array_column($m[0], 1)) > $post, count($m[0]));
+$fn = strpos($src, '$addLine = function'); $fnEnd = strpos($src, '};', $fn);
+$outside = array_filter(array_column($m[0], 1), fn($o) => $o < $fn || $o > $fnEnd);   // the helper only runs when called
+preg_match_all('/\$addLine\(/', $src, $calls, PREG_OFFSET_CAPTURE);
+t_ok('books change only on a POST (the owner pressing a button)', $post && count($m[0]) >= 7 && min($outside) > $post && min(array_column($calls[0], 1)) > $post, count($m[0]));
 t_ok('a multi-row fix needs every row found exactly once, changes them together, and keeps the old rows as proof',
     strpos($src, 'count($f) !== 1') !== false && strpos($src, 'beginTransaction()') !== false && strpos($src, 'json_encode(array_column($rows, 1)') !== false);
 t_ok('a line already typed in by hand is not offered again', strpos($src, "\$done[\$key] = 'already in the books'") !== false);
