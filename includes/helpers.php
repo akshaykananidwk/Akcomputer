@@ -790,6 +790,12 @@ function bill_name(array $sale) {
     return (!empty($sale['party_id']) && !empty($sale['party_name']) ? $sale['party_name'] : '') ?: ($sale['customer_name'] ?? '') ?: 'Walk-in Customer';
 }
 
+/** The bill's own note, small at the very bottom (the shop's reference, not the customer's name). */
+function bill_foot_note(array $sale) {
+    $n = trim(preg_replace('/\s+/', ' ', (string)($sale['notes'] ?? '')));
+    return $n === '' ? '' : '  |  ' . mb_substr($n, 0, 70);
+}
+
 function walkin_due() {
     return (float)val("SELECT COALESCE(SUM(total - paid), 0) FROM sales WHERE party_id IS NULL AND status <> 'paid' AND is_cancelled = 0");
 }

@@ -628,7 +628,6 @@ function invoice_pdf_design1($sale, $items) {
         $pdf->text($L + 16, $y, 9.5, $sale['customer_mobile'], '', $C['gray']);
     }
     if (!empty($sale['party_gstin'])) { $y += 13; $pdf->text($L + 16, $y, 9, 'GSTIN: ' . $sale['party_gstin'], '', $C['gray']); }
-    foreach (array_slice(pdf_wrap('Note: ' . trim((string)($sale['notes'] ?? '')), 9.5, false, $R - $L - 20), 0, 2) as $nl) if (trim((string)($sale['notes'] ?? '')) !== '') { $y += 14; $pdf->text($L, $y, 9.5, $nl, '', $C['navy']); }
     $y += 22;
 
     // ================= ITEM TABLE =================
@@ -906,7 +905,7 @@ function invoice_pdf_design1($sale, $items) {
 
     // bottom navy strip (text left-aligned, orange corner bottom-right)
     $pdf->rect(0, 824, $PW, 18, $C['navy']);
-    $pdf->text($L, 836, 8, 'This is a computer generated invoice.', '', [0.75, 0.8, 0.88]);
+    $pdf->text($L, 836, 8, 'This is a computer generated invoice.' . bill_foot_note($sale), '', [0.75, 0.8, 0.88]);
     $pdf->poly([[$PW, 824], [$PW, 842], [$PW - 40, 842]], $C['orange']);
 
     return $pdf->output();
@@ -1018,8 +1017,6 @@ function invoice_pdf_design2($sale, $items) {
     $pdf->text($L, $y, 13, bill_name($sale), 'B', $C['navy']);
     if ($sale['customer_mobile']) { $y += 15; pdf_icon_phone($pdf, $L + 5, $y, 10, $C['purple']); $pdf->text($L + 15, $y, 9.5, $sale['customer_mobile'], '', $C['gray']); }
     if (!empty($sale['party_gstin'])) { $y += 13; $pdf->text($L + 15, $y, 9, 'GSTIN: ' . $sale['party_gstin'], '', $C['gray']); }
-    if (trim((string)($sale['notes'] ?? '')) !== '') foreach (array_slice(pdf_wrap('Note: ' . trim($sale['notes']), 9.5, false, 285 - $L), 0, 2) as $nl) { $y += 13; $pdf->text($L, $y, 9.5, $nl, '', $C['navy']); }
-    $billToBottom = $y;
 
     // four hexagon badges on the right
     $hexY = 178; $hexR = 19;
@@ -1041,7 +1038,7 @@ function invoice_pdf_design2($sale, $items) {
     else { $cQtyC = 322; $cRateR = 468; $cAmtR = $R - 10; $itemMaxW = ($cQtyC - 24) - $cItem - 10; }
 
     $rowH = 22; $headH = 21;
-    $y = max(220, $billToBottom + 16);
+    $y = 220;
     $sqColors = [$C['purple'], $C['orange'], $C['blue'], $C['pink'], $C['teal'], $C['green']];
     $drawHead = function ($ty) use ($pdf, $L, $R, $C, $headH, $cNum, $cItem, $hasGst, $cHsnR, $cQtyC, $cRateR, $cGstR, $cAmtR) {
         $pdf->grad_rrect($L, $ty, $R - $L, $headH, 5, $C['purple'], $C['purple_lt'], 'h');
@@ -1249,7 +1246,7 @@ function invoice_pdf_design2($sale, $items) {
 
     // bottom strip
     $pdf->rect(0, 824, $PW, 18, $C['purple_dark']);
-    $pdf->text($L, 836, 8, 'This is a computer generated invoice.', '', [0.85, 0.82, 0.92]);
+    $pdf->text($L, 836, 8, 'This is a computer generated invoice.' . bill_foot_note($sale), '', [0.85, 0.82, 0.92]);
     $pdf->poly([[$PW, 824], [$PW, 842], [$PW - 40, 842]], $C['orange']);
 
     return $pdf->output();

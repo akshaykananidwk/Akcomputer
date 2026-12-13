@@ -427,7 +427,6 @@ if ($planPub): ?>
     <div class="inv-billto-pill">BILL TO:</div>
     <div class="inv-billto-name"><?= e(bill_name($sale)) ?></div>
     <?php if ($sale['customer_mobile']): ?><div class="inv-contact"><?= e($sale['customer_mobile']) ?></div><?php endif; ?>
-    <?php if (trim((string)$sale['notes']) !== ''): ?><div class="inv-contact"><strong>Note:</strong> <?= e($sale['notes']) ?></div><?php endif; ?>
     <?= $sale['party_gstin'] ? '<div class="muted">GSTIN: ' . e($sale['party_gstin']) . '</div>' : '' ?>
     <?= $sale['party_address'] ? '<div class="muted">' . e($sale['party_address']) . '</div>' : '' ?>
     <?php if (!empty($sale['delivery_address'])): ?>
@@ -556,7 +555,7 @@ if ($planPub): ?>
     <?php if (bill_deal_in()): ?><div style="text-align:right"><strong>We Deal In:</strong><?= e(implode(' . ', bill_deal_in())) ?></div><?php endif; ?>
   </div>
   <div class="inv-bottom-strip">This is a computer generated invoice.<?= powered_by_line() !== '' ? ' · ' . e(powered_by_line()) : '' ?></div>
-  <p class="muted mt" style="font-size:11px">Billed by: <?= e($sale['staff_name']) ?></p>
+  <p class="muted mt" style="font-size:11px">Billed by: <?= e($sale['staff_name']) ?><?= $sale['notes'] ? ' | ' . e($sale['notes']) : '' ?></p>
   <?php if (!$public): ?><div class="no-print" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0"><button type="button" class="btn btn-sm btn-outline" data-say="<?= e(say_text('bill', $sale['invoice_no'], $sale['total'], $sale['paid'], max(0, $due))) ?>">🔊 Read aloud</button>
     <a class="btn btn-sm btn-outline" href="receipt.php?id=<?= (int)$sale['id'] ?>">🧾 Small receipt / Bluetooth</a>
     <form method="post" style="display:inline-flex;gap:4px" class="no-print"><?= csrf_field() ?><input type="hidden" name="do" value="email_bill">
