@@ -228,3 +228,5 @@ t_ok('today\'s expenses are listed by head', (bool)preg_match('/• Tea & Water:
 t_ok('a scheduled day report builds this message', report_schedule_build_message(['report_key' => 'day_full', 'location_id' => null, 'name' => 'x']) === day_report_message());
 t_ok('a schedule with a send hour waits for it', strpos(file_get_contents(__DIR__ . '/../includes/cron_jobs.php'), "(int)date('G') < (int)\$sch['send_hour']") !== false);
 t_ok('Update sets up the 10 PM report once, to the admin\'s mobile', strpos(file_get_contents(__DIR__ . '/../includes/dbmigrate.php'), "'day_full', 'daily', ?, ?, 22)") !== false);
+foreach (['sale_view.php', 'includes/invoice_card_d2.php', 'includes/pdf.php', 'includes/billimage.php'] as $f)
+    t_ok("$f prints the bill's note under the customer (the owner's INV-26-27-00559 case)", substr_count(file_get_contents(__DIR__ . "/../$f"), "\$sale['notes']") >= 1 && strpos(file_get_contents(__DIR__ . "/../$f"), 'Note') !== false);

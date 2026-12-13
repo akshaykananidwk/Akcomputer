@@ -307,7 +307,9 @@ function invoice_image_jpg($sale, $items) {
     bi_txt($ops, $btX, $cardY1 + 28, 11, 'BILL TO', true, $purpleDark);
     $custName = bill_name($sale);
     bi_txt($ops, $btX, $cardY1 + 52, 19, bi_fit($custName, $monitorX - $btX - 16, 19, true), true, $black);
-    if (!empty($sale['customer_mobile'])) bi_txt($ops, $btX, $cardY1 + 74, 12, $sale['customer_mobile'], false, $gray);
+    $note = trim((string)($sale['notes'] ?? ''));
+    $contact = trim(($sale['customer_mobile'] ?? '') . ($note !== '' ? ($sale['customer_mobile'] ? '  ·  ' : '') . 'Note: ' . $note : ''));
+    if ($contact !== '') bi_txt($ops, $btX, $cardY1 + 74, 12, bi_fit($contact, $monitorX - $btX - 16, 12), false, $gray);
     bi_icon_monitor($ops, $monitorX, $cardY1 + 16, 66, [206, 217, 250], $white);
 
     $y = $cardY2 + 20;
