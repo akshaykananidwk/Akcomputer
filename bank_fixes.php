@@ -10,7 +10,8 @@ require_once __DIR__ . '/includes/init.php';
 require_perm('cashbank.adjust');
 if (!is_full_admin()) { flash('Only the admin can use the bank check.', 'error'); redirect('cash_bank.php'); }
 $u = current_user();
-$m = (post('m') ?: get('m')) === '2026-10' ? '2026-10' : '2026-11';
+$m = in_array($mm = (string)(post('m') ?: get('m')), ['2026-10', '2026-11', '2026-12'], true) ? $mm : '2026-12';
+$monthName = ['2026-10' => 'October', '2026-11' => 'November', '2026-12' => 'December'][$m];
 $self = 'bank_fixes.php?m=' . $m;
 
 $banks = all("SELECT * FROM bank_accounts WHERE is_active = 1 AND account_type <> 'credit_card'" . bank_hide_sql() . ' ORDER BY is_default DESC, id');
@@ -24,7 +25,7 @@ $bankPm = function () use ($bankId) { $code = (string)val("SELECT code FROM paym
 $cat0 = in_array('Owner Drawings / Personal', expense_categories(), true) ? 'Owner Drawings / Personal' : 'Business Miscellaneous';
 
 // the statements go into Bank statement check (same rows a CSV upload makes) - once each
-foreach (['stmt_' => ['nov2026', '2026-11', 'nov26-'], 'stmt10_' => ['oct2026', '2026-10', 'oct26-']] as $sk => [$file, $ym, $tag]) {
+foreach (['stmt_' => ['nov2026', '2026-11', 'nov26-'], 'stmt10_' => ['oct2026', '2026-10', 'oct26-'], 'stmt12_' => ['dec2026', '2026-12', 'dec26-']] as $sk => [$file, $ym, $tag]) {
     if (!$bank || !empty($done[$sk . $bankId])) continue;
     $n = 0;
     foreach (require __DIR__ . "/includes/bank_stmt_$file.php" as $i => [$d, $amt, $desc]) {
@@ -50,11 +51,14 @@ $findExp = function ($date, $amt) use ($bankId) {
 //  adj  date amt  dir  (delete)         pay  date amt dir [field => value]
 //  b2b  date amt  newAmt (bank-to-bank sent from this bank)
 //  newexp date amt category note        newinc date amt note
+$cashPm = val("SELECT id FROM payment_methods WHERE code = 'cash' LIMIT 1") ?: null;
 $more = ['2026-11' => [
     'fb' => ['✏️ 12-11 Marketing ₹440.80 → ₹448.40, and remove "Balance adjusted −₹7.60" (14-11)', 'Facebook Ads took ₹448.40 from the bank on 11-11. The −₹7.60 adjustment was covering that gap. Bank balance does not change.',
              [['exp', '2026-11-12', 440.80, 448.40], ['adj', '2026-11-14', 7.60, 'reduce']]],
     'adj3' => ['🗑️ Remove 3 balance adjustments: +₹31 (06-11), +₹2.21 (25-11), −₹307.16 (25-11)', 'No bank line is behind them; they only hid differences that are now fixed line by line.',
              [['adj', '2026-11-06', 31, 'add'], ['adj', '2026-11-25', 2.21, 'add'], ['adj', '2026-11-25', 307.16, 'reduce']]],
+    'walk' => ['🔁 28-11 Receipt "Walk-in" ₹1,100 → Cash, and remove "Balance adjusted −₹1,100" (29-11)', 'The bank got ₹1,100 once on 28-11 (INV-26-27-00488). The second Walk-in ₹1,100 never reached the bank, and the −₹1,100 on 29-11 was cancelling it. If that receipt was written twice, delete it on the Payments page instead of moving it.',
+             [['pay', '2026-11-28', 1100, 'in', ['mode' => 'cash', 'bank_account_id' => null, 'payment_method_id' => $cashPm], 'noref'], ['adj', '2026-11-29', 1100, 'reduce']]],
     'own' => ['❓ 11-11 Owner Drawings ₹288 + Personal Misc ₹60', 'No bank line for these. The ₹40 (09-11) + ₹175 + ₹115 (10-11) UPI payments are now in the books. If ₹288/₹60 are the same spends → remove them. If they were paid in cash → move them to Cash.',
              [['exp', '2026-11-11', 288, null], ['exp', '2026-11-11', 60, null]], true],
 ], '2026-10' => [
@@ -70,6 +74,12 @@ $more = ['2026-11' => [
              [['adj', '2026-10-30', 51.44, 'reduce'], ['newexp', '2026-10-30', 70, $cat0, 'vyapar.17787 (UPI out)'], ['newinc', '2026-10-30', 18.56, 'Razorpay payout']]],
     'o_rest390' => ['➕ The last ₹390: "Balance adjusted +₹390" on 31-10 (asked for by the owner on 12-12-2026)', 'Left after every line was matched: 17-10 ₹45,760 written vs ₹47,900 received from 7567194808 (−₹2,140), ₹2,000 paid to 9427772317 (+₹2,000), ₹250 from mdhussainpropatro (−₹250). Once those three are known, delete this and enter them properly.',
              [['newadj', '2026-10-31', 390, 'add', 'Bank check Oct 2026: 17-10 ₹2,140, ₹2,000 to 9427772317, ₹250 mdhussainpropatro - not yet explained']]],
+    'o_wd' => ['✂️ 16-10 Cash withdrawn ₹2,500 → ₹500 on 14-10 + ₹2,000 on 16-10', 'The bank shows two ATM withdrawals (bobncr1): ₹500 on 14-10 and ₹2,000 on 16-10. Same total, right days.',
+             [['split', '2026-10-16', 2500, 'bank_to_cash', 2000, '2026-10-14']]],
+    'o_atm' => ['➕ 16-10 failed ATM ₹2,000 (hdfcatm) and its return on 19-10', 'The bank took ₹2,000 on 16-10 and gave it back on 19-10 (NFS reversal). Two matching entries, so each day\'s balance equals the bank\'s; the total does not change.',
+             [['newadj', '2026-10-16', 2000, 'reduce', 'Failed ATM withdrawal hdfcatm (returned 19-10)'], ['newadj', '2026-10-19', 2000, 'add', 'NFS reversal of the failed ATM of 16-10']]],
+    'o_rest_days' => ['📅 The ₹390 adjustment on its real days: +₹250 on 07-10 and +₹140 on 17-10 (press after the ₹390 one)', 'The ₹250 came in on 07-10 (mdhussainpropatro); on 17-10 ₹2,140 was short and ₹2,000 paid to 9427772317, net ₹140. Moving the ₹390 there makes every day of October equal the bank. Total does not change.',
+             [['adj', '2026-10-31', 390, 'add'], ['newadj', '2026-10-07', 250, 'add', 'Bank check Oct 2026: ₹250 from mdhussainpropatro - not yet explained'], ['newadj', '2026-10-17', 140, 'add', 'Bank check Oct 2026: 17-10 ₹2,140 short less ₹2,000 to 9427772317 - not yet explained']]],
     'o_adj716' => ['🗑️ Remove "Balance adjusted −₹716" (16-10)', 'No bank line is behind it. The small UPI payments below are what really left the bank.',
              [['adj', '2026-10-16', 716, 'reduce']]],
     'o_s21a' => ['❓ 21-10 Owner Drawings ₹130', 'No bank line for it.', [['exp', '2026-10-21', 130, null]], true],
@@ -80,6 +90,19 @@ $more = ['2026-11' => [
     'o_s27' => ['❓ 27-10 Personal Miscellaneous ₹527.16', 'No bank line for it.', [['exp', '2026-10-27', 527.16, null]], true],
     'o_s30' => ['❓ 30-10 Personal Miscellaneous ₹755', 'No bank line for it.', [['exp', '2026-10-30', 755, null]], true],
     'o_s31' => ['❓ 31-10 Food & Meals ₹150', 'No bank line for it.', [['exp', '2026-10-31', 150, null]], true],
+], '2026-12' => [
+    'd_dep' => ['✏️ 11-12 Cash deposited ₹15,000 → ₹10,000', 'The bank got two AEPS cash deposits of ₹5,000 on 11-12. The third ₹5,000 that day is Vishnu Trivedi\'s own UPI, already in the books as his receipt. So ₹5,000 more is still in cash.',
+             [['mt', '2026-12-11', 15000, 'cash_to_bank', 10000]]],
+    'd_way' => ['✏️ 04-12 Way2web ₹29,010 → ₹29,187, and remove "Balance adjusted −₹112" (04-12)', 'The bank sent Way2web ₹29,187 (₹177 more). The −₹112 adjustment and the ₹65 "Tea & Water" below were covering it.',
+             [['pay', '2026-12-04', 29010, 'out', ['amount' => 29187]], ['adj', '2026-12-04', 112, 'reduce']]],
+    'd_adj626' => ['🔁 10-12 "Balance adjusted −₹625.90" → the two real lines of 08-12', 'The bank paid ₹350.90 (mobile recharge) and ₹265 (gpay-1126193) on 08-12 = ₹615.90, ₹10 less than the adjustment.',
+             [['adj', '2026-12-10', 625.90, 'reduce'], ['newexp', '2026-12-08', 350.90, 'Home Mobile & DTH', 'gpayrecharge2 (mobile recharge)'], ['newexp', '2026-12-08', 265, 'Home Groceries', 'gpay-1126193 (UPI out)']]],
+    'd_corat' => ['🔁 12-12 "Balance adjusted +₹1,250 - Corat" → the two NEFTs of 11-12', 'The bank got ₹500 + ₹750 from Samagra Shiksha (Gogjsparsh) by NEFT on 11-12. Same balance, right day. (If it pays a bill, delete these and use Payment-In.)',
+             [['adj', '2026-12-12', 1250, 'add'], ['newinc', '2026-12-11', 500, 'NEFT Samagra Shiksha (Gogjsparsh)'], ['newinc', '2026-12-11', 750, 'NEFT Samagra Shiksha (Gogjsparsh)']]],
+    'd_t65' => ['❓ 04-12 Tea & Water ₹65', 'No bank line for it - most likely the rest of Way2web\'s ₹177.', [['exp', '2026-12-04', 65, null, 'Tea & Water']], true],
+    'd_m410' => ['❓ 04-12 Personal Miscellaneous ₹410', 'No bank line for it.', [['exp', '2026-12-04', 410, null]], true],
+    'd_t40' => ['❓ 02-12 Tea & Water ₹40', 'No bank line for it.', [['exp', '2026-12-02', 40, null]], true],
+    'd_f90' => ['❓ 09-12 Food & Meals ₹90', 'No bank line for it.', [['exp', '2026-12-09', 90, null]], true],
 ]][$m];
 $findAdj = function ($date, $amt, $dir) use ($bankId) {
     return all("SELECT * FROM money_transfers WHERE txn_type = 'bank_adjust' AND to_bank_id = ? AND txn_date = ? AND adjust_dir = ? AND ABS(amount - ?) < 0.005", [$bankId, $date, $dir, $amt]);
@@ -89,7 +112,9 @@ $find = function ($op) use ($findExp, $findAdj, $bankId) {
         case 'exp': $f = array_values(array_filter($findExp($op[1], $op[2]), fn($e) => $e['exp_date'] === $op[1] && (!isset($op[4]) || $e['category'] === $op[4])));
                     return isset($op[4]) ? array_slice($f, 0, 1) : $f;   // with a category: identical twins, either one will do
         case 'adj': return $findAdj($op[1], $op[2], $op[3]);
-        case 'pay': return all('SELECT * FROM payments WHERE pay_date = ? AND ABS(amount - ?) < 0.005 AND direction = ? AND bank_account_id = ?', [$op[1], $op[2], $op[3], $bankId]);
+        case 'pay': return all('SELECT * FROM payments WHERE pay_date = ? AND ABS(amount - ?) < 0.005 AND direction = ? AND bank_account_id = ?' . (($op[5] ?? '') === 'noref' ? ' AND COALESCE(ref_id, 0) = 0' : ''), [$op[1], $op[2], $op[3], $bankId]);
+        case 'split': return all("SELECT * FROM money_transfers WHERE txn_type = ? AND status = 'done' AND (to_bank_id = ? OR from_bank_id = ?) AND txn_date = ? AND ABS(amount - ?) < 0.005", [$op[3], $bankId, $bankId, $op[1], $op[2]]);
+        case 'mt': return all("SELECT * FROM money_transfers WHERE txn_type = ? AND status = 'done' AND (to_bank_id = ? OR from_bank_id = ?) AND txn_date = ? AND ABS(amount - ?) < 0.005", [$op[3], $bankId, $bankId, $op[1], $op[2]]);
         case 'b2b': return all("SELECT * FROM money_transfers WHERE txn_type = 'bank_to_bank' AND status = 'done' AND from_bank_id = ? AND txn_date = ? AND ABS(amount - ?) < 0.005", [$bankId, $op[1], $op[2]]);
     }
     return [['id' => 0]];   // newexp / newinc / newadj: nothing to find
@@ -133,7 +158,21 @@ if ($m === '2026-10') {   // the October UPI lines nobody typed in (₹2,000 on 
               [23, 1, 'IMPS API Banking payout'], [27, 47.84, 'Razorpay payout']] as $i => [$d, $a, $n])
         $bankOnly[] = ['oin' . $i, sprintf('2026-10-%02d', $d), $a, $n, $a !== 250];
 }
-$lineKind = fn($k) => preg_match('/^o?in/', $k) ? 'in' : 'out';
+if ($m === '2026-12') {
+    foreach ([[3, 100, '7366946656'], [3, 50, '8282823135'], [3, 150, '8282823135'], [3, 310, 'gpay-1126193'], [12, 1, 'akshaykananidwk-6 (₹1 account check)']] as $i => [$d, $a, $n])
+        $bankOnly[] = ['dout' . $i, sprintf('2026-12-%02d', $d), $a, "$n (UPI out)", true];
+}
+$lineKind = fn($k) => preg_match('/^[od]?in/', $k) ? 'in' : 'out';
+// entries the books have on another day than the bank: one button per month moves them to the bank's day
+$dateRows = (require __DIR__ . '/includes/bank_dates_2026.php')[$m] ?? [];
+$findDated = function ($bd, $amt, $label) use ($bankId) {
+    if (preg_match('/^Expense - (.+)$/', $label, $x))
+        return ['expenses', 'exp_date', row('SELECT * FROM expenses WHERE exp_date = ? AND ABS(amount - ?) < 0.005 AND category = ? AND bank_account_id = ? ORDER BY id LIMIT 1', [$bd, $amt, $x[1], $bankId])];
+    if (preg_match('/^(Receipt|Payment) - /', $label, $x))
+        return ['payments', 'pay_date', row('SELECT * FROM payments WHERE pay_date = ? AND ABS(amount - ?) < 0.005 AND direction = ? AND bank_account_id = ? ORDER BY id LIMIT 1', [$bd, $amt, $x[1] === 'Receipt' ? 'in' : 'out', $bankId])];
+    $tt = ['Cash withdrawn' => ['bank_to_cash', 'from_bank_id'], 'Cash deposited' => ['cash_to_bank', 'to_bank_id']][$label] ?? null;
+    return $tt ? ['money_transfers', 'txn_date', row("SELECT * FROM money_transfers WHERE txn_type = ? AND {$tt[1]} = ? AND txn_date = ? AND ABS(amount - ?) < 0.005 AND status = 'done' ORDER BY id LIMIT 1", [$tt[0], $bankId, $bd, $amt])] : [null, null, null];
+};
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bank) {
     $do = (string)post('do');
@@ -142,7 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bank) {
         $rows = [];
         foreach ($more[$key][2] as $op) {
             $f = $find($op);
-            $dates = [$op[1]]; if ($op[0] === 'pay' && isset($op[4]['pay_date'])) $dates[] = $op[4]['pay_date'];
+            $dates = [$op[1]]; if ($op[0] === 'pay' && isset($op[4]['pay_date'])) $dates[] = $op[4]['pay_date']; if ($op[0] === 'split') $dates[] = $op[5];
             $locked = array_filter($dates, 'is_period_locked');
             if (count($f) !== 1 || $locked) { flash('₹' . money($op[2]) . ' on ' . dmy($op[1]) . (count($f) !== 1 ? ' was not found exactly once' : ' is in a locked period') . ' - nothing was changed. Fix it by hand.', 'error'); redirect($self); }
             $rows[] = [$op, $f[0]];
@@ -150,6 +189,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bank) {
         db()->beginTransaction();
         foreach ($rows as [$op, $r]) {
             if ($op[0] === 'adj') q('DELETE FROM money_transfers WHERE id = ?', [$r['id']]);
+            elseif ($op[0] === 'split') {   // keep part of it on its day, the rest becomes a copy on the bank's other day
+                q('UPDATE money_transfers SET amount = ? WHERE id = ?', [$op[4], $r['id']]);
+                $c = $r; unset($c['id'], $c['created_at']); $c['amount'] = round($op[2] - $op[4], 2); $c['txn_date'] = $op[5];
+                q('INSERT INTO money_transfers (' . implode(', ', array_keys($c)) . ') VALUES (' . implode(',', array_fill(0, count($c), '?')) . ')', array_values($c));
+            }
+            elseif ($op[0] === 'mt') q('UPDATE money_transfers SET amount = ? WHERE id = ?', [$op[4], $r['id']]);
             elseif ($op[0] === 'b2b') q('UPDATE money_transfers SET amount = ? WHERE id = ?', [$op[3], $r['id']]);
             elseif ($op[0] === 'pay') { $set = $op[4]; q('UPDATE payments SET ' . implode(', ', array_map(fn($c) => "$c = ?", array_keys($set))) . ' WHERE id = ?', [...array_values($set), $r['id']]); }
             elseif ($op[0] === 'newexp') $addLine('exp', $op[1], $op[2], $op[4], $op[3]);
@@ -192,6 +237,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bank) {
         }
         flash($n ? "Added $n line(s), net ₹" . money($sum) . '.' : 'Nothing added (already in, or a locked period).', $n ? 'success' : 'error');
     }
+    if ($do === 'dates' && empty($done['dates_' . $m])) {
+        $moved = []; $skipped = 0;
+        foreach ($dateRows as [$bd, $nd, $amt, $label]) {
+            $from = sprintf('%s-%02d', $m, $bd); $to = sprintf('%s-%02d', $m, $nd);
+            [$tbl, $col, $r] = $findDated($from, $amt, $label);
+            if (!$r || is_period_locked($from) || is_period_locked($to)) { $skipped++; continue; }
+            q("UPDATE $tbl SET $col = ? WHERE id = ?", [$to, $r['id']]);
+            $moved[] = "$tbl#{$r['id']} $label ₹$amt $from→$to";
+        }
+        $mark('dates_' . $m, count($moved) . ' moved, ' . $skipped . ' not found: ' . implode('; ', $moved));
+        flash(count($moved) . ' entries moved to the bank\'s day' . ($skipped ? " ($skipped not found - already moved, changed or in a locked period)" : '') . '.');
+    }
     if ($do === 'checked') { $mark('chk_' . preg_replace('/\W/', '', (string)post('key')), 'marked as checked'); }
     redirect($self);
 }
@@ -200,23 +257,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bank) {
 $have = [];
 foreach (all("SELECT exp_date d, amount a FROM expenses WHERE bank_account_id = ? AND exp_date LIKE ?", [$bankId, "$m-%"]) as $r) $have['out|' . $r['d'] . '|' . (float)$r['a']][] = 1;
 foreach (all("SELECT pay_date d, amount a FROM payments WHERE direction = 'in' AND bank_account_id = ? AND pay_date LIKE ? UNION ALL SELECT txn_date, amount FROM money_transfers WHERE txn_type = 'bank_adjust' AND adjust_dir = 'add' AND to_bank_id = ? AND txn_date LIKE ?", [$bankId, "$m-%", $bankId, "$m-%"]) as $r) $have['in|' . $r['d'] . '|' . (float)$r['a']][] = 1;
-if ($m === '2026-10') $have = [];   // October: the comparison already left out every line the books have (same amounts repeat a lot)
+if ($m !== '2026-11') $have = [];   // October: the comparison already left out every line the books have (same amounts repeat a lot)
 // entries in the books that no bank line explains - only a person knows; open and check
 $softOnly = ['2026-11' => [
-    ['walk1100', '28-11 Receipt - Walk-in ₹1,100 and 26-11 Cash withdrawn ₹1,100', 'INV-26-27-00488 also has ₹1,100 on 28-11; no withdrawal on the statement. The two cancel out, so the bank balance is right either way. If the receipt was written twice, delete both together.', 'payments.php'],
+    ['cw1100', '26-11 Cash withdrawn ₹1,100', 'The bank paid ₹500 + ₹600 to 7567194808 that day - the same ₹1,100 left the bank. Nothing to change.', 'cash_bank.php'],
 ], '2026-10' => [
     ['ashok17', '17-10 Transfer from ASHOK D KANANI ₹45,760 · Payment Hitesh bhai Samani −₹7,900 · 18-10 Receipt Hitesh ₹7,900', 'The bank got ₹40,000 (17-10) and ₹7,900 (18-10), both from 7567194808, and paid nobody ₹7,900. Books: +₹45,760 − ₹7,900 + ₹7,900 = ₹45,760; bank: ₹47,900. ₹2,140 is missing - tell me who 7567194808 is and what the ₹45,760 was.', 'cash_bank.php'],
     ['atm16', '16-10 ATM ₹2,000 (hdfcatm) and 19-10 ₹2,000 back (NFS reversal)', 'A failed ATM withdrawal that came back. Nothing to enter.', 'cash_bank.php'],
+], '2026-12' => [
+    ['tech9', '09-12 Payment Techshop mumbai ₹21,000', 'The bank paid it in two parts the same day (₹19,300 + ₹1,700). Nothing to change.', 'payments.php'],
 ]][$m];
-$page_title = 'Bank check — ' . ($m === '2026-10' ? 'October' : 'November') . ' 2026';
+$page_title = 'Bank check — ' . $monthName . ' 2026';
 include __DIR__ . '/includes/header.php';
 ?>
 <style>.bfx{display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border,#e5e7eb)}.bfx-m{flex:1 1 260px;min-width:0}.bfx>div:last-child{display:flex;flex-wrap:wrap;gap:6px;align-items:center}</style>
 <div class="card">
   <h2>🏦 <?= e($page_title) ?></h2>
-  <div style="display:flex;gap:6px;margin:6px 0 10px"><a class="btn btn-sm <?= $m === '2026-10' ? '' : 'btn-outline' ?>" href="bank_fixes.php?m=2026-10">October</a><a class="btn btn-sm <?= $m === '2026-11' ? '' : 'btn-outline' ?>" href="bank_fixes.php?m=2026-11">November</a></div>
+  <div style="display:flex;gap:6px;margin:6px 0 10px"><a class="btn btn-sm <?= $m === '2026-10' ? '' : 'btn-outline' ?>" href="bank_fixes.php?m=2026-10">October</a><a class="btn btn-sm <?= $m === '2026-11' ? '' : 'btn-outline' ?>" href="bank_fixes.php?m=2026-11">November</a><a class="btn btn-sm <?= $m === '2026-12' ? '' : 'btn-outline' ?>" href="bank_fixes.php?m=2026-12">December</a></div>
   <?php if ($m === '2026-10'): ?>
   <p class="muted">Statement: Bank of Baroda ...41902 · opening ₹11,866.00 (same in the books) · closing <b>₹26,786.41</b> (231 lines, every balance checked). The books showed ₹22,555.41 on 31-10. With every button below pressed, only ₹390 is left (17-10 ₹2,140, ₹2,000 and ₹250 - see below).</p>
+  <?php elseif ($m === '2026-12'): ?>
+  <p class="muted">Statement: Bank of Baroda ...41902 · opening ₹2,31,611.90 (same in the books) · <b>₹1,61,624.62</b> on 12-12 (65 lines, every balance checked). The books showed ₹1,66,685.62 - ₹5,061 more. With every button below pressed, they match to the paisa.</p>
   <?php else: ?>
   <p class="muted">Statement: Bank of Baroda ...41902 · opening ₹26,786.41 · closing <b>₹2,31,611.90</b> (212 lines, every balance checked). The books showed ₹2,28,180.90 on 30-11.</p>
   <?php endif; ?>
@@ -232,14 +293,14 @@ include __DIR__ . '/includes/header.php';
     <?php else: ?><form method="post" onsubmit="return confirm('Apply this change to the books?')"><?= csrf_field() ?><input type="hidden" name="do" value="<?= $k ?>"><input type="hidden" name="m" value="<?= $m ?>"><input type="hidden" name="bank" value="<?= $bankId ?>"><button class="btn btn-sm">Apply</button></form><?php endif; ?></div></div>
   <?php endforeach; ?>
   <?php foreach ($more as $k => $f): [$t, $why] = $f; $choice = !empty($f[3]); ?>
-  <div class="bfx"><div class="bfx-m"><b><?= e($t) ?></b><div class="muted" style="font-size:13px"><?= e($why) ?><?= $choice && $m === '2026-10' ? ' Same spend as one of the UPI lines below → remove. Paid in cash → move to Cash.' : '' ?></div></div>
+  <div class="bfx"><div class="bfx-m"><b><?= e($t) ?></b><div class="muted" style="font-size:13px"><?= e($why) ?><?= $choice && $m !== '2026-11' ? ' Same spend as one of the UPI lines below → remove. Paid in cash → move to Cash.' : '' ?></div></div>
     <div><?php if (!empty($done[$k])): ?><span class="badge badge-ok">✓ <?= strpos($done[$k], 'moved to cash') ? 'Moved to cash' : 'Done' ?></span>
     <?php else: ?><form method="post" onsubmit="return confirm('Apply this change to the books?')"><?= csrf_field() ?><input type="hidden" name="m" value="<?= $m ?>"><input type="hidden" name="bank" value="<?= $bankId ?>"><button class="btn btn-sm" name="do" value="<?= $k ?>"><?= $choice ? 'Same spend - remove' : 'Apply' ?></button><?php if ($choice): ?> <button class="btn btn-sm btn-outline" name="do" value="<?= $k ?>_cash">Paid in cash</button><?php endif; ?></form><?php endif; ?></div></div>
   <?php endforeach; ?>
 </div>
 
 <div class="card"><h3>2. In the bank, not in the books — say what it was</h3>
-  <?php if ($m === '2026-10'): ?>
+  <?php if ($m !== '2026-11'): ?>
   <form method="post" onsubmit="return confirm('Add the ticked lines to the books?')"><?= csrf_field() ?><input type="hidden" name="do" value="add_ticked"><input type="hidden" name="m" value="<?= $m ?>"><input type="hidden" name="bank" value="<?= $bankId ?>">
   <p class="muted" style="font-size:13px">Small UPI payments that are in the bank but were never typed in. Ticked ones are added as bank expenses (pick the category) or other income. Untick any that is already in the books under another date.</p>
   <?php foreach ($bankOnly as [$k, $d, $amt, $narr, $tick]): $in = $lineKind($k) === 'in'; ?>
@@ -264,6 +325,17 @@ include __DIR__ . '/includes/header.php';
     <?php endif; ?></div></div>
   <?php endforeach; endif; ?>
 </div>
+
+<?php if ($dateRows): ?>
+<div class="card"><h3>📅 Same day as the bank</h3>
+  <p class="muted" style="font-size:13px">These <?= count($dateRows) ?> entries are right, but written a few days before or after the day the bank shows (late-night UPI, cheque clearing, typed next morning). One press moves each to the bank's day, so the Bank Ledger matches the statement day by day too. Amounts do not change. Press it after the fixes above.</p>
+  <div class="table-wrap"><table><thead><tr><th>Entry</th><th class="num">₹</th><th>Books</th><th>Bank</th></tr></thead><tbody>
+  <?php foreach ($dateRows as [$bd, $nd, $amt, $label, $narr]): ?><tr><td><?= e($label) ?> <span class="muted" style="font-size:12px"><?= e($narr) ?></span></td><td class="num"><?= money($amt) ?></td><td><?= sprintf('%02d', $bd) ?></td><td><b><?= sprintf('%02d', $nd) ?></b></td></tr><?php endforeach; ?>
+  </tbody></table></div>
+  <div style="margin-top:10px"><?php if (!empty($done['dates_' . $m])): ?><span class="badge badge-ok">✓ <?= e(strtok($done['dates_' . $m], ':')) ?></span>
+  <?php else: ?><form method="post" onsubmit="return confirm('Move these entries to the bank\'s day?')"><?= csrf_field() ?><input type="hidden" name="do" value="dates"><input type="hidden" name="m" value="<?= $m ?>"><input type="hidden" name="bank" value="<?= $bankId ?>"><button class="btn">Move all to the bank's day</button></form><?php endif; ?></div>
+</div>
+<?php endif; ?>
 
 <div class="card"><h3>3. Please check</h3>
   <?php foreach ($softOnly as [$k, $t, $why, $link]): ?>
