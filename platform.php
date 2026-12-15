@@ -244,8 +244,8 @@ include __DIR__ . '/includes/header.php';
     <?php if ($s['notes'] && $s['status'] !== 'provisioning'): ?><p class="muted" style="font-size:12px;margin:0 0 8px">📝 <?= e(mb_substr($s['notes'], 0, 200)) ?></p><?php endif; ?>
     <?php if ($s['status'] === 'provisioning'): ?>
       <form method="post" class="filterbar"><?= csrf_field() ?><input type="hidden" name="do" value="install_manual"><input type="hidden" name="tid" value="<?= $s['id'] ?>">
-        <div><label>DB host</label><input name="db_host" value="localhost"></div><div><label>DB name</label><input name="db_name" required></div>
-        <div><label>DB user</label><input name="db_user" required></div><div><label>DB password</label><input name="db_pass" type="password" required></div>
+        <div><label>DB host</label><input type="text" name="db_host" value="localhost"></div><div><label>DB name</label><input type="text" name="db_name" required></div>
+        <div><label>DB user</label><input type="text" name="db_user" required></div><div><label>DB password</label><input name="db_pass" type="password" required></div>
         <button class="btn btn-sm" type="submit">Set it up</button></form>
       <p class="muted" style="font-size:12px">Make an empty database and a user for it in cPanel, give the user all rights on it, then fill these in.</p>
     <?php else: ?>
@@ -257,7 +257,7 @@ include __DIR__ . '/includes/header.php';
         <select name="plan_id"><?php foreach ($plans as $pl): ?><option value="<?= $pl['id'] ?>" <?= $pl['id'] == $s['plan_id'] ? 'selected' : '' ?>><?= e($pl['name']) ?></option><?php endforeach; ?></select>
         <button class="btn btn-sm btn-outline" type="submit">Change plan</button></form>
       <form method="post" style="display:flex;gap:4px;align-items:flex-end"><?= csrf_field() ?><input type="hidden" name="do" value="domain"><input type="hidden" name="tid" value="<?= $s['id'] ?>">
-        <input name="custom_domain" placeholder="own domain, e.g. billing.shop.in" value="<?= e((string)$s['custom_domain']) ?>" style="max-width:200px">
+        <input type="text" name="custom_domain" placeholder="own domain, e.g. billing.shop.in" value="<?= e((string)$s['custom_domain']) ?>" style="max-width:200px">
         <button class="btn btn-sm btn-outline" type="submit">Save address</button></form>
       <form method="post" onsubmit="return confirm('<?= $s['status'] === 'suspended' ? 'Open this shop again?' : 'Suspend this shop? Its staff will see a renew message.' ?>')"><?= csrf_field() ?>
         <input type="hidden" name="do" value="<?= $s['status'] === 'suspended' ? 'activate' : 'suspend' ?>"><input type="hidden" name="tid" value="<?= $s['id'] ?>">
@@ -275,8 +275,8 @@ include __DIR__ . '/includes/header.php';
 <div class="pane"><div class="pane-head"><h3><?= $pl['id'] ? e($pl['name']) : '＋ New plan' ?></h3></div><div class="pane-body">
 <form method="post"><?= csrf_field() ?><input type="hidden" name="do" value="save_plan"><input type="hidden" name="plan_id" value="<?= (int)$pl['id'] ?>">
   <div class="form-row cols-3">
-    <div><label>Name</label><input name="name" required value="<?= e($pl['name']) ?>"></div>
-    <?php if (!$pl['id']): ?><div><label>Short code</label><input name="code" required placeholder="gold"></div><?php endif; ?>
+    <div><label>Name</label><input type="text" name="name" required value="<?= e($pl['name']) ?>"></div>
+    <?php if (!$pl['id']): ?><div><label>Short code</label><input type="text" name="code" required placeholder="gold"></div><?php endif; ?>
     <div><label>₹ / month</label><input type="number" step="1" min="0" name="price_month" value="<?= (float)$pl['price_month'] ?>"></div>
     <div><label>₹ / year</label><input type="number" step="1" min="0" name="price_year" value="<?= (float)$pl['price_year'] ?>"></div>
     <div><label>Users</label><input type="number" min="0" name="max_users" value="<?= (int)$pl['max_users'] ?>"></div>
@@ -313,8 +313,8 @@ $rs = pall("SELECT r.*, (SELECT COUNT(*) FROM tenants t WHERE t.reseller_id = r.
 </tbody></table></div></div>
 <div class="pane"><div class="pane-head"><h3>＋ Add a reseller</h3></div><div class="pane-body">
 <form method="post"><?= csrf_field() ?><input type="hidden" name="do" value="save_reseller">
-  <div class="form-row cols-3"><div><label>Name</label><input name="name" required></div><div><label>Mobile</label><input name="mobile"></div>
-  <div><label>Email</label><input name="email" type="email"></div><div><label>Code (blank = make one)</label><input name="code" maxlength="20"></div>
+  <div class="form-row cols-3"><div><label>Name</label><input type="text" name="name" required></div><div><label>Mobile</label><input type="text" name="mobile"></div>
+  <div><label>Email</label><input name="email" type="email"></div><div><label>Code (blank = make one)</label><input type="text" name="code" maxlength="20"></div>
   <div><label>Commission %</label><input type="number" name="commission_pct" value="20" min="0" max="90" step="0.5"></div>
   <div><label>Password for their page</label><input type="text" name="password" minlength="8" autocomplete="off"></div></div>
   <input type="hidden" name="is_active" value="1"><button class="btn btn-sm mt" type="submit">Add</button></form></div></div>
@@ -348,11 +348,11 @@ $tks = pall("SELECT k.*, t.name shop, t.owner_mobile FROM platform_tickets k JOI
 <div class="pane"><div class="pane-body">
 <form method="post"><?= csrf_field() ?><input type="hidden" name="do" value="save_settings">
   <div class="form-row cols-2">
-    <div><label>Shops' web address</label><input name="platform_domain" value="<?= e(setting('platform_domain', '')) ?>" placeholder="akdwk.in">
+    <div><label>Shops' web address</label><input type="text" name="platform_domain" value="<?= e(setting('platform_domain', '')) ?>" placeholder="akdwk.in">
       <div class="muted" style="font-size:12px">Each shop opens on <code>&lt;name&gt;.<?= e(setting('platform_domain', 'akdwk.in') ?: 'akdwk.in') ?></code>. In the hosting, point a wildcard sub-domain <code>*.<?= e(setting('platform_domain', 'akdwk.in') ?: 'akdwk.in') ?></code> at this same folder.</div></div>
     <div><label>Free trial (days)</label><input type="number" min="0" max="90" name="platform_trial_days" value="<?= (int)setting('platform_trial_days', '15') ?>"></div>
     <div><label>Plan during the trial</label><select name="platform_trial_plan"><?php foreach ($plans as $pl): ?><option value="<?= e($pl['code']) ?>" <?= setting('platform_trial_plan', 'pro') === $pl['code'] ? 'selected' : '' ?>><?= e($pl['name']) ?></option><?php endforeach; ?></select></div>
-    <div><label>"Powered by" line on shops' bills and pages</label><input name="platform_powered_by" value="<?= e(setting('platform_powered_by', 'Powered by AK Computer')) ?>"></div>
+    <div><label>"Powered by" line on shops' bills and pages</label><input type="text" name="platform_powered_by" value="<?= e(setting('platform_powered_by', 'Powered by AK Computer')) ?>"></div>
   </div>
   <label class="check-inline mt"><input type="hidden" name="platform_signup_open" value="0"><input type="checkbox" name="platform_signup_open" value="1" <?= setting('platform_signup_open', '0') === '1' ? 'checked' : '' ?>> <b>Anyone may sign up</b> at <code><?= e(base_url('signup.php')) ?></code></label>
   <label class="check-inline"><input type="hidden" name="platform_signup_otp" value="0"><input type="checkbox" name="platform_signup_otp" value="1" <?= setting('platform_signup_otp', '1') === '1' ? 'checked' : '' ?>> Check the mobile number with a WhatsApp OTP</label>
@@ -362,9 +362,9 @@ $tks = pall("SELECT k.*, t.name shop, t.owner_mobile FROM platform_tickets k JOI
       <option value="mysql" <?= setting('platform_db_mode', 'mysql') === 'mysql' ? 'selected' : '' ?>>Automatic (server allows CREATE DATABASE - VPS)</option>
       <option value="cpanel" <?= setting('platform_db_mode') === 'cpanel' ? 'selected' : '' ?>>Automatic through cPanel (shared hosting)</option>
       <option value="manual" <?= setting('platform_db_mode') === 'manual' ? 'selected' : '' ?>>By hand - I make each database in cPanel</option></select></div>
-    <div><label>Database name prefix <span class="muted" style="font-weight:normal">(cPanel adds "user_")</span></label><input name="platform_db_prefix" value="<?= e(setting('platform_db_prefix', '')) ?>" placeholder="akdwk_"></div>
-    <div><label>cPanel host</label><input name="cpanel_host" value="<?= e(setting('cpanel_host', '')) ?>" placeholder="server123.hosting.com"></div>
-    <div><label>cPanel user</label><input name="cpanel_user" value="<?= e(setting('cpanel_user', '')) ?>"></div>
+    <div><label>Database name prefix <span class="muted" style="font-weight:normal">(cPanel adds "user_")</span></label><input type="text" name="platform_db_prefix" value="<?= e(setting('platform_db_prefix', '')) ?>" placeholder="akdwk_"></div>
+    <div><label>cPanel host</label><input type="text" name="cpanel_host" value="<?= e(setting('cpanel_host', '')) ?>" placeholder="server123.hosting.com"></div>
+    <div><label>cPanel user</label><input type="text" name="cpanel_user" value="<?= e(setting('cpanel_user', '')) ?>"></div>
     <div><label>cPanel API token <span class="muted" style="font-weight:normal">(<?= setting('cpanel_token', '') !== '' ? 'saved — blank keeps it' : 'not set' ?>)</span></label><input name="cpanel_token" type="password" autocomplete="new-password"></div>
   </div>
   <button class="btn mt" type="submit">Save settings</button>
