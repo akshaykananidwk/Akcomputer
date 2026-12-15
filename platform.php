@@ -7,6 +7,43 @@ require_once __DIR__ . '/includes/init.php';
 require_once __DIR__ . '/includes/platform.php';
 platform_owner_only();
 if (!is_full_admin()) { http_response_code(403); require_perm('*'); }
+if (!can_platform()) { flash('Only the Super Admin can open the platform. Log in with the Super Admin username.', 'error'); redirect('index.php'); }
+$needSuper = !super_admin_exists();
+
+// ---------- the Super Admin login is made once, by the shop's admin ----------
+if ($needSuper && $_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'make_super') {
+    $un = strtolower(trim(post('username'))); $pw = (string)($_POST['password'] ?? '');
+    $mob = substr(preg_replace('/\D/', '', post('mobile')), -10);
+    $err = !preg_match('/^[a-z0-9._-]{4,50}$/', $un) ? 'Username: 4 or more letters or numbers, no spaces.'
+         : (val('SELECT id FROM users WHERE username = ?', [$un]) ? 'That username is taken.'
+         : (strlen($pw) < 10 ? 'Password: at least 10 characters.'
+         : ($pw !== (string)($_POST['password2'] ?? '') ? 'The two passwords are not the same.'
+         : (strlen($mob) !== 10 ? 'Mobile: 10 digits.' : ''))));
+    if ($err !== '') { flash($err, 'error'); redirect('platform.php'); }
+    $me = current_user();
+    q('INSERT INTO users (name, username, mobile, password, role_id, location_id, permissions, is_active, is_super) VALUES (?,?,?,?,?,?,?,1,1)',
+      [trim(post('name')) ?: 'Super Admin', $un, $mob, password_hash($pw, PASSWORD_DEFAULT), $me['role_id'], $me['location_id'], '']);
+    log_activity('super_admin_created', $un);
+    flash('Super Admin "' . $un . '" is ready. Log out and log in with it - from now on only that login opens the platform.');
+    redirect('platform.php');
+}
+if ($needSuper) {
+    $page_title = 'Create the Super Admin';
+    include __DIR__ . '/includes/header.php'; ?>
+    <div class="card" style="max-width:560px">
+      <h2>👑 Create the Super Admin login</h2>
+      <p class="muted mb">The Super Admin runs the platform: makes new shops, sets their plans, extends or suspends them. It is made once, here. After that only this login can open the platform - no other user of any shop can.</p>
+      <form method="post" autocomplete="off"><?= csrf_field() ?><input type="hidden" name="do" value="make_super">
+        <div class="form-row cols-2"><div><label>Name</label><input type="text" name="name" value="Super Admin" required></div>
+          <div><label>Mobile *</label><input type="tel" name="mobile" required placeholder="10 digits"></div></div>
+        <div><label>Username *</label><input type="text" name="username" required placeholder="e.g. superadmin" autocomplete="off"></div>
+        <div class="form-row cols-2"><div><label>Password * (10+ characters)</label><input type="password" name="password" required minlength="10" autocomplete="new-password"></div>
+          <div><label>Password again *</label><input type="password" name="password2" required minlength="10" autocomplete="new-password"></div></div>
+        <button class="btn mt" type="submit">Create Super Admin</button>
+      </form>
+    </div>
+    <?php include __DIR__ . '/includes/footer.php'; exit;
+}
 
 $tab = get('tab', 'shops');
 $back = fn($t, $q = '') => 'platform.php?tab=' . $t . $q;
@@ -22,6 +59,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         log_activity('platform_settings', 'saved');
         flash('Platform settings saved.');
         redirect($back('settings'));
+    }
+    if ($do === 'new_shop') {   // the Super Admin makes a shop by hand (same steps as a sign-up, no OTP)
+        $in = ['name' => trim(post('name')), 'owner_name' => trim(post('owner_name')),
+               'owner_mobile' => substr(preg_replace('/\D/', '', post('mobile')), -10), 'owner_email' => trim(post('email')),
+               'business_type' => isset(business_packs()[post('btype')]) ? post('btype') : 'general',
+               'slug' => strtolower(trim(post('slug'))), 'city' => trim(post('city')), 'with_samples' => post('samples') ? 1 : 0,
+               'username' => strtolower(trim(post('username'))) ?: 'admin', 'plan_code' => post('plan_code')];
+        $pw = (string)($_POST['password'] ?? '');
+        $err = $in['name'] === '' ? 'Shop name is needed.' : (strlen($in['owner_mobile']) !== 10 ? 'Owner mobile: 10 digits.'
+             : (!preg_match('/^[a-z0-9._-]{3,50}$/', $in['username']) ? 'Login username: letters and numbers only.'
+             : (strlen($pw) < 8 ? 'Password: at least 8 characters.' : tenant_slug_problem($in['slug']))));
+        if ($err !== '') { flash($err, 'error'); redirect($back('shops', '&new=1')); }
+        try {
+            $in['pass_hash'] = password_hash($pw, PASSWORD_DEFAULT);
+            $nt = provision_tenant($in);
+            log_activity('platform_new_shop', $nt['slug']);
+            flash($nt['status'] === 'provisioning'
+                ? $nt['name'] . ' is saved. Its database has to be made by hand - fill it in below to open the shop.'
+                : '✅ ' . $nt['name'] . ' is ready: https://' . $nt['domain'] . ' · username "' . $in['username'] . '" with the password you typed.');
+        } catch (Exception $e) { flash(plain_error($e), 'error'); redirect($back('shops', '&new=1')); }
+        redirect($back('shops'));
     }
     $tid = (int)post('tid');
     $t = $tid ? prow('SELECT * FROM tenants WHERE id = ?', [$tid]) : null;
@@ -145,6 +203,26 @@ include __DIR__ . '/includes/header.php';
 </div>
 
 <?php if ($tab === 'shops'): ?>
+<div class="page-actions"><a class="btn" href="platform.php?tab=shops&new=1">＋ New shop</a></div>
+<?php if (get('new')): $dom = platform_domain(); ?>
+<div class="card"><h3>＋ New shop</h3>
+  <?php if ($dom === ''): ?><p class="flash flash-error">First set the platform web address in ⚙️ Settings - every shop opens on its own name in front of it.</p><?php else: ?>
+  <form method="post" autocomplete="off"><?= csrf_field() ?><input type="hidden" name="do" value="new_shop">
+    <div class="form-row cols-2"><div><label>Shop name *</label><input type="text" name="name" required></div>
+      <div><label>Web address *</label><div style="display:flex;align-items:center;gap:6px"><input type="text" name="slug" required pattern="[a-z0-9-]{3,30}" placeholder="shopname"><span class="muted">.<?= e($dom) ?></span></div></div></div>
+    <div class="form-row cols-3"><div><label>Owner name</label><input type="text" name="owner_name"></div>
+      <div><label>Owner mobile *</label><input type="tel" name="mobile" required></div>
+      <div><label>E-mail</label><input type="email" name="email"></div></div>
+    <div class="form-row cols-3"><div><label>City</label><input type="text" name="city"></div>
+      <div><label>Kind of business</label><select name="btype"><?php foreach (business_packs() as $k => $bp): ?><option value="<?= e($k) ?>"><?= e($bp[0] . ' ' . $bp[1]) ?></option><?php endforeach; ?></select></div>
+      <div><label>Plan (starts as a free trial)</label><select name="plan_code"><?php foreach ($plans as $pl): if ($pl['is_active']): ?><option value="<?= e($pl['code']) ?>" <?= $pl['code'] === setting('platform_trial_plan', 'pro') ? 'selected' : '' ?>><?= e($pl['name']) ?> · ₹<?= money($pl['price_month']) ?>/month</option><?php endif; endforeach; ?></select></div></div>
+    <div class="form-row cols-2"><div><label>Their login username *</label><input type="text" name="username" value="admin" required autocomplete="off"></div>
+      <div><label>Their password * (8+ characters)</label><input type="text" name="password" required minlength="8" autocomplete="off"></div></div>
+    <label style="font-weight:400"><input type="checkbox" name="samples" value="1"> Put a few sample items in, so the shop is not empty on day one</label>
+    <div class="mt"><button class="btn" type="submit">Create shop</button> <a class="btn btn-muted" href="platform.php?tab=shops">Cancel</a></div>
+  </form><?php endif; ?>
+</div>
+<?php endif; ?>
 <form class="filterbar" method="get"><input type="hidden" name="tab" value="shops">
   <div><label>Find</label><input type="text" name="q" value="<?= e($q) ?>" placeholder="name, address, mobile"></div>
   <div><label>Status</label><select name="status"><option value="">All</option>

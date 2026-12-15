@@ -148,7 +148,7 @@ return simple_filter_menu(plan_filter_menu([
         // the platform: the owner sees every shop; a shop sees its own plan
         ...(function_exists('tenant_active') && tenant_active()
             ? [['my_plan.php', '💳 My plan & usage', '*', null, null]]
-            : [['platform.php', '🌐 Shops on this software', '*', null, null]]),
+            : (function_exists('can_platform') && can_platform() ? [['platform.php', (super_admin_exists() ? '👑 Super Admin: all shops' : '👑 Create Super Admin (platform)'), '*', null, null]] : [])),
     ]],
     ['link', 'recycle.php', 'archive', 'Recycle bin', 'settings.edit'],
     ['link', 'connections.php', 'link', 'Connections (Sheets, UPI, courier…)', 'settings.edit'],

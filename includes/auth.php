@@ -117,6 +117,26 @@ function current_user() {
 /** Full admin = holds the '*' wildcard (the Admin role). Managers/staff -
  *  whatever else they may do - are NOT full admins and never see admin
  *  accounts or the admin's money. */
+/** Where a login lands: the Super Admin on the platform, everyone else on the dashboard. */
+function login_home($uid) {
+    try { $s = (int)val('SELECT is_super FROM users WHERE id = ?', [(int)$uid]); } catch (Exception $e) { $s = 0; }
+    return $s && !(function_exists('tenant_active') && tenant_active()) ? 'platform.php' : 'index.php';
+}
+/** The Super Admin: the login that runs the platform (all shops). Only on the owner's own address. */
+function is_super_admin() {
+    $u = current_user();
+    return $u && !empty($u['is_super']) && !(function_exists('tenant_active') && tenant_active());
+}
+/** Does a Super Admin login exist yet? (false before v107 or before the first one is made) */
+function super_admin_exists() {
+    try { return (bool)val('SELECT id FROM users WHERE is_super = 1 AND is_active = 1 LIMIT 1'); } catch (Exception $e) { return false; }
+}
+/** May this login open the platform? The Super Admin - or, until one is made, the shop's full admin (to make it). */
+function can_platform() {
+    if (function_exists('tenant_active') && tenant_active()) return false;
+    return is_super_admin() || (is_full_admin() && !super_admin_exists());
+}
+
 function is_full_admin() {
     $u = current_user();
     return $u && in_array('*', $u['perms'], true);

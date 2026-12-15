@@ -15,7 +15,7 @@ if (($_GET['app'] ?? '') !== '') {
     }
 }
 
-if (current_user()) redirect('index.php');
+if (current_user()) redirect(is_super_admin() ? 'platform.php' : 'index.php');
 
 $err = '';
 $need_otp = false;
@@ -44,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             establish_session($uid);
             record_login_history($uid, $u['username'] ?? '', true, $method);
             log_activity('login', $method === 'totp' ? 'TOTP login' : 'OTP login');
-            redirect('index.php');
+            redirect(login_home($uid));
         }
         if (!$err) {
             login_throttle_hit($throttleKey);
@@ -87,7 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         establish_session($user['id']);
                         record_login_history($user['id'], $username, true, 'password');
                         log_activity('login', 'Password login');
-                        redirect('index.php');
+                        redirect(login_home($user['id']));
                     }
                 }
             } else {
