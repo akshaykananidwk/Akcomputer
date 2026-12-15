@@ -1736,7 +1736,7 @@ $elParse = function ($ln) {
   <?php endif; endif; ?>
   <div class="flash flash-info mt" style="font-size:12.5px">
     After an update that adds a database change, also press
-    <a class="btn btn-sm btn-outline" href="migrate.php">⚙️ Migrate →</a>
+    <a class="btn btn-sm btn-outline" href="install/migrate.php">⚙️ Migrate →</a>
   </div>
 </div>
 
@@ -1923,7 +1923,7 @@ $elParse = function ($ln) {
               <strong>Where the code comes from</strong>.</td></tr>
       <tr><td data-l="You see">The update ran but a screen looks broken</td>
           <td data-l="It is">A database change has not been applied — press
-              <a href="migrate.php"><strong>Migrate</strong></a>. If it still looks wrong, undo the update; nothing is lost.</td></tr>
+              <a href="install/migrate.php"><strong>Migrate</strong></a>. If it still looks wrong, undo the update; nothing is lost.</td></tr>
       <tr><td data-l="You see">Last backup says days ago</td>
           <td data-l="It is">The cron is not being called. Everything automatic runs off that one cron —
               <a href="cron_manager.php">Cron Manager</a> shows when each job last ran.</td></tr>
