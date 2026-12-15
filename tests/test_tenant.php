@@ -201,3 +201,12 @@ q('UPDATE users SET is_super = 1 WHERE id = ?', [$uid0]);
 t_eq('the Super Admin lands on the platform', login_home($uid0), 'platform.php', 0);
 t_ok('...and now a Super Admin exists', super_admin_exists());
 q('UPDATE users SET is_super = 0 WHERE id = ?', [$uid0]);
+
+t_group('Super Admin sees his customers (the shops) only - never the shop\'s own sales or books');
+t_ok('his pages are the platform, his own account and logout - nothing else', super_admin_pages() === ['platform.php', 'my_account.php', 'logout.php', 'login.php']);
+t_ok('every other page sends him back to the platform', strpos($au, "if (super_locked()) redirect('platform.php');") !== false);
+t_ok('...and gives him no permission there, so a page with its own checks is closed too', strpos($au, 'if (!$u || super_locked()) return false;') !== false && strpos($au, "in_array('*', \$u['perms'], true) && !super_locked();") !== false);
+$mn = file_get_contents(__DIR__ . '/../includes/menu.php');
+t_ok('his menu lists only the platform', strpos($mn, "if (function_exists('is_super_admin') && is_super_admin()) return [") !== false && strpos($mn, "'platform.php?tab=shops&new=1'") !== false);
+t_ok('no shop figures in his header: no bell counts, no search, no quick actions', substr_count(file_get_contents(__DIR__ . '/../includes/header.php'), '!$_isSuper') >= 3);
+t_ok('the shop\'s admin does not see the Super Admin among the staff', strpos(file_get_contents(__DIR__ . '/../users.php'), "empty(\$x['is_super'])") !== false);

@@ -12,6 +12,16 @@
 //         perm === null means "anybody logged in".
 // ---------------------------------------------------------------------------
 function nav_menu() {
+if (function_exists('is_super_admin') && is_super_admin()) return [
+    ['link', 'platform.php?tab=shops', 'users', 'My customers (shops)', null],
+    ['link', 'platform.php?tab=shops&new=1', 'box', 'New shop', null],
+    ['link', 'platform.php?tab=plans', 'card', 'Plans', null],
+    ['link', 'platform.php?tab=resellers', 'handshake', 'Resellers', null],
+    ['link', 'platform.php?tab=payments', 'wallet', 'Payments', null],
+    ['link', 'platform.php?tab=tickets', 'bell', 'Questions', null],
+    ['link', 'platform.php?tab=settings', 'gear', 'Platform settings', null],
+    ['link', 'my_account.php', 'gear', 'My account & password', null],
+];
 // Menu: link => [href, icon, label, perm]
 // group => [id, icon, label, items[]] ; item = [href, label, perm, plus_href, plus_perm]
 return simple_filter_menu(plan_filter_menu([

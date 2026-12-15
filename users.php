@@ -226,6 +226,7 @@ if ($action === 'new' || $action === 'edit') {
 
 $usersList = all('SELECT u.*, r.name role_name, r.permissions role_perms, l.name loc_name FROM users u
                   JOIN roles r ON r.id = u.role_id JOIN locations l ON l.id = u.location_id ORDER BY u.name');
+$usersList = array_values(array_filter($usersList, fn($x) => empty($x['is_super'])));   // the platform's login is not this shop's staff
 // managers never see admin logins in the list - only the admin does
 if (!is_full_admin()) {
     $usersList = array_values(array_filter($usersList, fn($x) => !in_array('*', json_decode((string)$x['role_perms'], true) ?: [], true)));

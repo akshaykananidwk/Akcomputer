@@ -137,14 +137,21 @@ function can_platform() {
     return is_super_admin() || (is_full_admin() && !super_admin_exists());
 }
 
+/** The Super Admin works on the platform only: his customers (the shops), their plans and payments.
+ *  Every page of the shop itself - sales, purchases, parties, reports - is closed to that login. */
+function super_admin_pages() { return ['platform.php', 'my_account.php', 'logout.php', 'login.php']; }
+function super_locked() {
+    return is_super_admin() && !in_array(basename((string)($_SERVER['SCRIPT_NAME'] ?? '')), super_admin_pages(), true);
+}
+
 function is_full_admin() {
     $u = current_user();
-    return $u && in_array('*', $u['perms'], true);
+    return $u && in_array('*', $u['perms'], true) && !super_locked();
 }
 
 function can($perm) {
     $u = current_user();
-    if (!$u) return false;
+    if (!$u || super_locked()) return false;
     // another shop's plan may not open this part at all (includes/plan.php)
     if (function_exists('perm_plan_ok') && !perm_plan_ok($perm)) return false;
     if (in_array('*', $u['perms'], true)) return true;
@@ -155,6 +162,7 @@ function require_login() {
     if (!current_user()) {
         redirect('login.php');
     }
+    if (super_locked()) redirect('platform.php');   // the Super Admin's own panel
 }
 
 function require_perm($perm) {
