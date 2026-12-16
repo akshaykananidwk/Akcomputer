@@ -3,6 +3,7 @@
 require_once __DIR__ . '/includes/init.php';
 require_once __DIR__ . '/includes/voice.php';   // voice_call_button()
 require_once __DIR__ . '/includes/voice_bridge.php';   // voice_bridge_button()
+require_once __DIR__ . '/includes/paylink.php';   // linking an advance to a bill
 require_perm('parties.view');
 
 $action = get('action', 'list');
@@ -54,6 +55,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'walkin_to_party' &&
     $mv = q("UPDATE payments SET party_id = ? WHERE ref_type = 'sale' AND ref_id = ? AND party_id IS NULL", [$pid, $sv['id']])->rowCount();
     log_activity('walkin_to_party', "{$sv['invoice_no']} -> party #$pid ($mv payment(s) with it)");
     flash($sv['invoice_no'] . ' is now on ' . val('SELECT name FROM parties WHERE id = ?', [$pid]) . '\'s ledger.');
+    redirect('parties.php?bal=get');
+}
+
+// a bill shown "Due" while the party's money for it already came in, as an advance not tied to any bill:
+// one press ties that money to this bill (oldest payment first), the same as Payments → Link
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'link_advance' && can('payments.add')) {
+    $pb = paylink_bill('sale', (int)post('sid'));
+    $left = $pb ? money_r($pb['bill']['total'] - $pb['bill']['paid']) : 0; $done = 0.0;
+    if ($pb && $left > 0.009 && $pb['free_total'] > 0.009) {
+        db()->beginTransaction();
+        try {
+            foreach ($pb['free'] as $f) {
+                $take = min(money_r($f['amount'] - $f['linked']), money_r($left - $done));
+                if ($take > 0.009) $done += paylink_link((int)$f['id'], (int)$pb['bill']['id'], $take);
+                if ($left - $done <= 0.009) break;
+            }
+            db()->commit();
+            flash('₹' . money($done) . ' of the money already received is now on ' . $pb['bill']['invoice_no'] . '.');
+        } catch (PaylinkRefused $e) { db()->rollBack(); flash($e->getMessage(), 'error'); }
+    } else flash('No free money of this party to put on that bill - open its ledger.', 'error');
     redirect('parties.php?bal=get');
 }
 
@@ -566,16 +587,24 @@ include __DIR__ . '/includes/header.php';
                    FROM sales s LEFT JOIN parties p ON p.id = s.party_id
                    WHERE s.is_cancelled = 0 AND s.total - s.paid > 0.009 ORDER BY s.sale_date DESC, s.id DESC LIMIT 300");
     $hidden = array_values(array_filter($hidden, fn($h) => !$h['party_id'] || !isset($netOf[(int)$h['party_id']])));
-    if ($hidden): $hp = []; foreach ($hidden as $h) if ($h['party_id'] && !isset($hp[$h['party_id']])) $hp[$h['party_id']] = party_balance($h['party_id']); ?>
+    if ($hidden): $hp = []; $hf = [];
+        foreach ($hidden as $h) if ($h['party_id']) {
+            if (!isset($hp[$h['party_id']])) $hp[$h['party_id']] = party_balance($h['party_id']);
+            $hf[$h['id']] = paylink_bill('sale', $h['id'])['free_total'] ?? 0;
+        } ?>
 <div class="card" style="border-left:4px solid #d97706">
   <h3 style="margin-top:0">⚠️ <?= count($hidden) ?> unpaid bill<?= count($hidden) > 1 ? 's' : '' ?> not in this list (₹<?= money(array_sum(array_column($hidden, 'due'))) ?>)</h3>
-  <p class="muted" style="font-size:13px">A bill made with only a name (no mobile, no party picked) has no ledger, so it is not counted above. Press <b>Put on a party</b> to move it to that customer's ledger (the same name is found again, or a party is made). A bill whose party has paid an advance is already settled against it.</p>
+  <p class="muted" style="font-size:13px">A bill made with only a name (no mobile, no party picked) has no ledger, so it is not counted above. Press <b>Put on a party</b> to move it to that customer's ledger (the same name is found again, or a party is made). A bill whose party already paid for it, without the payment being tied to the bill, shows <b>Link payment</b>: press it and the bill shows Paid. Nothing is counted twice either way - the party's balance stays the same.</p>
   <?php foreach ($hidden as $h): ?>
   <div class="list-row" style="cursor:default;flex-wrap:wrap;gap:8px">
     <div class="list-row-main"><a href="sale_view.php?id=<?= (int)$h['id'] ?>"><strong><?= e($h['invoice_no']) ?></strong></a> · <?= dmy($h['sale_date']) ?> · <?= e($h['pname'] ?: ($h['customer_name'] ?: 'Walk-in')) ?>
-      <div class="muted list-row-sub"><?= $h['party_id'] ? 'Party balance is ₹' . money($hp[$h['party_id']]) . ' - an advance covers this bill' : 'No party - not on any ledger' ?></div></div>
+      <div class="muted list-row-sub"><?= !$h['party_id'] ? 'No party - not on any ledger'
+          : (($hf[$h['id']] ?? 0) > 0.009 ? 'Paid already: ₹' . money($hf[$h['id']]) . ' received from them is not tied to any bill. Link it, and this bill shows Paid.'
+          : 'Party balance is ₹' . money($hp[$h['party_id']]) . ' - their ledger is square, but this bill is not marked paid. Open the ledger to see which entry covers it.') ?></div></div>
     <div style="display:flex;gap:8px;align-items:center"><b style="color:#b91c1c">₹<?= money($h['due']) ?></b>
       <?php if (!$h['party_id'] && can('sales.edit') && can('parties.add')): ?><form method="post" onsubmit="return confirm('Put this bill on <?= e(addslashes($h['customer_name'] ?: 'a party')) ?>\'s ledger?')"><?= csrf_field() ?><input type="hidden" name="do" value="walkin_to_party"><input type="hidden" name="sid" value="<?= (int)$h['id'] ?>"><button class="btn btn-sm">Put on a party</button></form>
+      <?php elseif ($h['party_id'] && ($hf[$h['id']] ?? 0) > 0.009 && can('payments.add')): ?><form method="post" onsubmit="return confirm('Put the money already received on <?= e($h['invoice_no']) ?>?')"><?= csrf_field() ?><input type="hidden" name="do" value="link_advance"><input type="hidden" name="sid" value="<?= (int)$h['id'] ?>"><button class="btn btn-sm">Link payment</button></form>
+      <a class="btn btn-sm btn-outline" href="parties.php?action=ledger&id=<?= (int)$h['party_id'] ?>">Ledger</a>
       <?php elseif ($h['party_id']): ?><a class="btn btn-sm btn-outline" href="parties.php?action=ledger&id=<?= (int)$h['party_id'] ?>">Ledger</a><?php endif; ?></div>
   </div>
   <?php endforeach; ?>

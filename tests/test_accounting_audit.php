@@ -136,3 +136,15 @@ $pp = file_get_contents(__DIR__ . '/../parties.php');
 t_ok('You\'ll Get lists the unpaid bills it cannot count, with a button to put one on a party', strpos($pp, "post('do') === 'walkin_to_party'") !== false && strpos($pp, 'not in this list') !== false);
 t_ok('...the button moves that bill\'s own payments with it and checks the period lock', strpos($pp, "UPDATE payments SET party_id = ? WHERE ref_type = 'sale' AND ref_id = ? AND party_id IS NULL") !== false && strpos($pp, "is_period_locked(\$sv['sale_date'])") !== false);
 $_POST = [];
+
+t_group('A bill shown Due whose money came in as a free advance (the owner\'s INV-00443 / 00547 case)');
+q("INSERT INTO parties (name, type, mobile) VALUES ('Advance ZZ', 'customer', '')"); $ap = insert_id();
+$as = t_sale($ap, 900, 0);
+q("INSERT INTO payments (party_id, direction, amount, mode, pay_date, created_by, on_account) VALUES (?, 'in', 900, 'cash', CURDATE(), 1, 1)", [$ap]);
+require_once __DIR__ . '/../includes/paylink.php';
+t_eq('the party\'s ledger is square', party_balance($ap), 0);
+t_eq('...and the free money is found for that bill', paylink_bill('sale', $as)['free_total'], 900);
+paylink_link((int)val('SELECT id FROM payments WHERE party_id = ?', [$ap]), $as, 900);
+t_eq('linking it marks the bill paid', (float)val('SELECT paid FROM sales WHERE id = ?', [$as]), 900);
+t_eq('...and the balance is still the same (nothing counted twice)', party_balance($ap), 0);
+t_ok('You\'ll Get offers the Link payment button for such a bill', strpos(file_get_contents(__DIR__ . '/../parties.php'), "post('do') === 'link_advance' && can('payments.add')") !== false);
