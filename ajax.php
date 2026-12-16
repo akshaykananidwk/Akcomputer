@@ -158,6 +158,7 @@ if ($a === 'party_add' && can('parties.add') && $_SERVER['REQUEST_METHOD'] === '
     // hand back the party already saved instead of making a second ledger
     $mob = post('mobile');
     if (strlen(mobile10($mob)) === 10) $mob = mobile10($mob);
+    else $mob = mb_substr(trim((string)$mob), 0, 15);
     if ($same = party_by_mobile($mob)) {
         if (!(int)$same['is_active']) q('UPDATE parties SET is_active = 1 WHERE id = ?', [(int)$same['id']]);
         if ($same['type'] !== 'both' && $same['type'] !== post('type', 'customer')) q("UPDATE parties SET type = 'both' WHERE id = ?", [(int)$same['id']]);

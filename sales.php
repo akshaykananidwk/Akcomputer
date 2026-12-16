@@ -272,7 +272,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'update') {
     // the number is matched however it was typed (+91, spaces, a leading 0) -
     // the same person must land on their own ledger, not get a second party
     if (strlen(mobile10($custMobile)) === 10) $custMobile = mobile10($custMobile);
-    if (!$party_id && $custMobile !== '') {
+    else $custMobile = mb_substr(trim((string)$custMobile), 0, 15);   // the column holds 15: never let a long entry stop the bill
+    if (!$party_id && strlen($custMobile) === 10 && ctype_digit($custMobile)) {   // only a real 10-digit mobile finds or makes a party (two numbers or a typo once broke the save)
         $existing = party_by_mobile($custMobile);
         if ($existing) {
             $party_id = (int)$existing['id'];

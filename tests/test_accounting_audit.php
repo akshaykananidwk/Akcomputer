@@ -148,3 +148,12 @@ paylink_link((int)val('SELECT id FROM payments WHERE party_id = ?', [$ap]), $as,
 t_eq('linking it marks the bill paid', (float)val('SELECT paid FROM sales WHERE id = ?', [$as]), 900);
 t_eq('...and the balance is still the same (nothing counted twice)', party_balance($ap), 0);
 t_ok('You\'ll Get offers the Link payment button for such a bill', strpos(file_get_contents(__DIR__ . '/../parties.php'), "post('do') === 'link_advance' && can('payments.add')") !== false);
+
+t_group('A bill with two numbers (or a typo) in the mobile box still saves (the owner\'s "Data too long for column mobile" error)');
+$_POST = ['company_id' => $co, 'location_id' => $loc, 'customer_name' => 'Two Numbers ZZ', 'customer_mobile' => '95373 35656 / 98765 43210 office', 'sale_date' => '2026-02-09', 'payment_mode' => 'credit', 'paid' => 0,
+          'row_n' => [1], 'item_id' => [$ib], 'qty' => [1], 'price' => [500], 'tax_rate' => [0]];
+$tn = null; try { $tn = sale_save_form($u0); } catch (Throwable $e) { $tn = null; }
+t_ok('the bill is saved', $tn && !empty($tn['id']));
+t_ok('...on a party of that name (it is udhar)', $tn && val('SELECT p.name FROM sales s JOIN parties p ON p.id = s.party_id WHERE s.id = ?', [$tn['id']]) === 'Two Numbers ZZ');
+t_ok('the edit screen has the same guard', substr_count(file_get_contents(__DIR__ . '/../sales.php'), "strlen(\$custMobile) === 10 && ctype_digit(\$custMobile)") === 1);
+$_POST = [];
