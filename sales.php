@@ -283,6 +283,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'update') {
             $party_id = insert_id();
         }
     }
+    if (!$party_id && $total - $paid > 0.009) $party_id = party_for_name($custName);   // udhar on a name only: it needs a ledger
 
     $pdo = db();
     $pdo->beginTransaction();

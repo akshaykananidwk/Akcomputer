@@ -2451,6 +2451,22 @@ function mobile10($m) {
 
 /** The party already saved under this mobile, however either was typed.
  *  Active parties first, then the one with the most bills. null if none. */
+/** A credit bill typed with only a NAME (no mobile, no party picked) used to stay a
+ *  "walk-in" bill - its due then showed on no party and never under You'll Get.
+ *  The same name finds that party again (one match only), else a new party is made. */
+function party_for_name($name) {
+    $n = trim(preg_replace('/\s+/', ' ', (string)$name));
+    if ($n === '' || preg_match('/^walk[\s-]*in/i', $n)) return null;
+    $hit = all('SELECT id, is_active FROM parties WHERE LOWER(TRIM(name)) = LOWER(?) ORDER BY is_active DESC, id LIMIT 2', [$n]);
+    if (count($hit) === 1) {
+        if (!(int)$hit[0]['is_active']) q('UPDATE parties SET is_active = 1 WHERE id = ?', [(int)$hit[0]['id']]);
+        return (int)$hit[0]['id'];
+    }
+    if (count($hit) > 1) return (int)$hit[0]['id'];   // several with this name: the active, oldest one
+    q("INSERT INTO parties (name, type, mobile, credit_days, opening_balance, is_active) VALUES (?, 'customer', '', 0, 0, 1)", [mb_substr($n, 0, 120)]);
+    return (int)insert_id();
+}
+
 function party_by_mobile($m) {
     $m10 = mobile10($m);
     if (strlen($m10) !== 10) return null;

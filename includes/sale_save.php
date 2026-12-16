@@ -155,6 +155,8 @@ function sale_save_form(array $u, $clientUuid = null) {
         }
     }
 
+    if (!$party_id && $total - $paid > 0.009) $party_id = party_for_name($custName);   // udhar on a name only: it needs a ledger
+
     // another shop's plan may cap its bills a month
     if (($lim = plan_limit_problem('bills')) !== '') throw new SaleRefused($lim);
 

@@ -116,3 +116,23 @@ $_POST = [];
 $src2 = file_get_contents(__DIR__ . '/../includes/accounting_check_entries.php');
 t_ok('the entry-by-entry screen has no form and writes nothing', stripos($src2, '<form') === false && !preg_match('/\b(INSERT|UPDATE|DELETE)\b|\bq\(/', $src2));
 t_ok('unencrypted keys are listed by name only, never their value', strpos($src, "\$o['plain_keys'][] = \$k;") !== false);
+
+t_group('A credit bill typed with only a name lands on a ledger (the owner\'s "not in You\'ll Get" case)');
+$_POST = ['company_id' => $co, 'location_id' => $loc, 'customer_name' => 'NameOnly Temple ZZ', 'customer_mobile' => '', 'sale_date' => '2026-02-07', 'payment_mode' => 'credit', 'paid' => 0,
+          'row_n' => [1], 'item_id' => [$ib], 'qty' => [1], 'price' => [500], 'tax_rate' => [0]];
+$nb = sale_save_form($u0);
+$npid = (int)val('SELECT party_id FROM sales WHERE id = ?', [$nb['id']]);
+t_ok('the udhar bill gets a party of that name', $npid && val('SELECT name FROM parties WHERE id = ?', [$npid]) === 'NameOnly Temple ZZ');
+t_ok('...so it is counted under You\'ll Get', party_balance($npid) > 0.009);
+$_POST['sale_date'] = '2026-02-08';
+$nb2 = sale_save_form($u0);
+t_eq('the same name next time finds the same party, not a second one', (int)val('SELECT party_id FROM sales WHERE id = ?', [$nb2['id']]), $npid, 0);
+$_POST = ['company_id' => $co, 'location_id' => $loc, 'customer_name' => 'Cash Walker ZZ', 'customer_mobile' => '', 'sale_date' => '2026-02-07', 'payment_mode' => 'cash', 'paid' => 500,
+          'row_n' => [1], 'item_id' => [$ib], 'qty' => [1], 'price' => [500], 'tax_rate' => [0]];
+$cb = sale_save_form($u0);
+t_ok('a fully paid walk-in bill stays walk-in (no party clutter)', !val('SELECT party_id FROM sales WHERE id = ?', [$cb['id']]));
+t_ok('"Walk-in" itself is never made into a party', party_for_name('Walk-in Customer') === null && party_for_name('  ') === null);
+$pp = file_get_contents(__DIR__ . '/../parties.php');
+t_ok('You\'ll Get lists the unpaid bills it cannot count, with a button to put one on a party', strpos($pp, "post('do') === 'walkin_to_party'") !== false && strpos($pp, 'not in this list') !== false);
+t_ok('...the button moves that bill\'s own payments with it and checks the period lock', strpos($pp, "UPDATE payments SET party_id = ? WHERE ref_type = 'sale' AND ref_id = ? AND party_id IS NULL") !== false && strpos($pp, "is_period_locked(\$sv['sale_date'])") !== false);
+$_POST = [];
