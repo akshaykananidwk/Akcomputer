@@ -157,3 +157,12 @@ t_ok('the bill is saved', $tn && !empty($tn['id']));
 t_ok('...on a party of that name (it is udhar)', $tn && val('SELECT p.name FROM sales s JOIN parties p ON p.id = s.party_id WHERE s.id = ?', [$tn['id']]) === 'Two Numbers ZZ');
 t_ok('the edit screen has the same guard', substr_count(file_get_contents(__DIR__ . '/../sales.php'), "strlen(\$custMobile) === 10 && ctype_digit(\$custMobile)") === 1);
 $_POST = [];
+
+t_group('A bill whose own linked payment covers it but its "paid" figure went stale (the owner\'s INV-26-00057 case)');
+q("INSERT INTO parties (name, type, mobile) VALUES ('Stale Paid ZZ', 'customer', '')"); $sp = insert_id();
+$ss = t_sale($sp, 26000, 22000.20);
+q("INSERT INTO payments (party_id, direction, amount, mode, pay_date, created_by, ref_type, ref_id) VALUES (?, 'in', 26000, 'credit', CURDATE(), 1, 'sale', ?)", [$sp, $ss]);
+$pbs = paylink_bill('sale', $ss);
+t_eq('the ledger is square', party_balance($sp), 0);
+t_eq('...and the payments linked to the bill are found in full', $pbs['linked'], 26000);
+t_ok('You\'ll Get offers Correct paid for it, with the period lock checked', strpos(file_get_contents(__DIR__ . '/../parties.php'), "post('do') === 'fix_paid' && can('sales.edit')") !== false && strpos(file_get_contents(__DIR__ . '/../parties.php'), "min(money_r(\$b['total']), money_r(\$pb['linked']))") !== false);

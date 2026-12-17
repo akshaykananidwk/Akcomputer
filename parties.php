@@ -60,6 +60,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'walkin_to_party' &&
 
 // a bill shown "Due" while the party's money for it already came in, as an advance not tied to any bill:
 // one press ties that money to this bill (oldest payment first), the same as Payments → Link
+// a bill whose own linked payments already cover more than its "paid" figure says (the figure went
+// stale on an old edit): one press sets paid from those payments. The ledger does not change.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'fix_paid' && can('sales.edit')) {
+    $pb = paylink_bill('sale', (int)post('sid'));
+    if (!$pb || $pb['bill']['is_cancelled']) { flash('Bill not found.', 'error'); redirect('parties.php?bal=get'); }
+    $b = $pb['bill']; $new = min(money_r($b['total']), money_r($pb['linked']));
+    if ($new <= money_r($b['paid']) + 0.009) { flash('Its payments do not cover more than it already shows.', 'error'); redirect('parties.php?bal=get'); }
+    if (is_period_locked($b['sale_date'])) { flash(period_lock_message(), 'error'); redirect('parties.php?bal=get'); }
+    q('UPDATE sales SET paid = ?, status = ? WHERE id = ?', [$new, payment_status($b['total'], $new), $b['id']]);
+    log_activity('sale_paid_fixed', "{$b['invoice_no']} paid ₹{$b['paid']} -> ₹$new (its linked payments)");
+    flash($b['invoice_no'] . ': paid set to ₹' . money($new) . ' from its own payments.');
+    redirect('parties.php?bal=get');
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'link_advance' && can('payments.add')) {
     $pb = paylink_bill('sale', (int)post('sid'));
     $left = $pb ? money_r($pb['bill']['total'] - $pb['bill']['paid']) : 0; $done = 0.0;
@@ -587,10 +601,12 @@ include __DIR__ . '/includes/header.php';
                    FROM sales s LEFT JOIN parties p ON p.id = s.party_id
                    WHERE s.is_cancelled = 0 AND s.total - s.paid > 0.009 ORDER BY s.sale_date DESC, s.id DESC LIMIT 300");
     $hidden = array_values(array_filter($hidden, fn($h) => !$h['party_id'] || !isset($netOf[(int)$h['party_id']])));
-    if ($hidden): $hp = []; $hf = [];
+    if ($hidden): $hp = []; $hf = []; $hl = [];
         foreach ($hidden as $h) if ($h['party_id']) {
             if (!isset($hp[$h['party_id']])) $hp[$h['party_id']] = party_balance($h['party_id']);
-            $hf[$h['id']] = paylink_bill('sale', $h['id'])['free_total'] ?? 0;
+            $pbx = paylink_bill('sale', $h['id']);
+            $hf[$h['id']] = $pbx['free_total'] ?? 0;
+            $hl[$h['id']] = $pbx ? min(money_r($pbx['bill']['total']), money_r($pbx['linked'])) - money_r($pbx['bill']['paid']) : 0;   // its own payments cover more than "paid" says
         } ?>
 <div class="card" style="border-left:4px solid #d97706">
   <h3 style="margin-top:0">⚠️ <?= count($hidden) ?> unpaid bill<?= count($hidden) > 1 ? 's' : '' ?> not in this list (₹<?= money(array_sum(array_column($hidden, 'due'))) ?>)</h3>
@@ -599,10 +615,13 @@ include __DIR__ . '/includes/header.php';
   <div class="list-row" style="cursor:default;flex-wrap:wrap;gap:8px">
     <div class="list-row-main"><a href="sale_view.php?id=<?= (int)$h['id'] ?>"><strong><?= e($h['invoice_no']) ?></strong></a> · <?= dmy($h['sale_date']) ?> · <?= e($h['pname'] ?: ($h['customer_name'] ?: 'Walk-in')) ?>
       <div class="muted list-row-sub"><?= !$h['party_id'] ? 'No party - not on any ledger'
+          : (($hl[$h['id']] ?? 0) > 0.009 ? 'Paid already: the payments linked to this bill cover it, but the bill still says ₹' . money($h['due']) . ' due (left from an old edit). Press Correct paid.'
           : (($hf[$h['id']] ?? 0) > 0.009 ? 'Paid already: ₹' . money($hf[$h['id']]) . ' received from them is not tied to any bill. Link it, and this bill shows Paid.'
-          : 'Party balance is ₹' . money($hp[$h['party_id']]) . ' - their ledger is square, but this bill is not marked paid. Open the ledger to see which entry covers it.') ?></div></div>
+          : 'Party balance is ₹' . money($hp[$h['party_id']]) . ' - their ledger is square, but this bill is not marked paid. Open the ledger to see which entry covers it.')) ?></div></div>
     <div style="display:flex;gap:8px;align-items:center"><b style="color:#b91c1c">₹<?= money($h['due']) ?></b>
       <?php if (!$h['party_id'] && can('sales.edit') && can('parties.add')): ?><form method="post" onsubmit="return confirm('Put this bill on <?= e(addslashes($h['customer_name'] ?: 'a party')) ?>\'s ledger?')"><?= csrf_field() ?><input type="hidden" name="do" value="walkin_to_party"><input type="hidden" name="sid" value="<?= (int)$h['id'] ?>"><button class="btn btn-sm">Put on a party</button></form>
+      <?php elseif ($h['party_id'] && ($hl[$h['id']] ?? 0) > 0.009 && can('sales.edit')): ?><form method="post" onsubmit="return confirm('Set the paid figure of <?= e($h['invoice_no']) ?> from its own payments?')"><?= csrf_field() ?><input type="hidden" name="do" value="fix_paid"><input type="hidden" name="sid" value="<?= (int)$h['id'] ?>"><button class="btn btn-sm">Correct paid</button></form>
+      <a class="btn btn-sm btn-outline" href="parties.php?action=ledger&id=<?= (int)$h['party_id'] ?>">Ledger</a>
       <?php elseif ($h['party_id'] && ($hf[$h['id']] ?? 0) > 0.009 && can('payments.add')): ?><form method="post" onsubmit="return confirm('Put the money already received on <?= e($h['invoice_no']) ?>?')"><?= csrf_field() ?><input type="hidden" name="do" value="link_advance"><input type="hidden" name="sid" value="<?= (int)$h['id'] ?>"><button class="btn btn-sm">Link payment</button></form>
       <a class="btn btn-sm btn-outline" href="parties.php?action=ledger&id=<?= (int)$h['party_id'] ?>">Ledger</a>
       <?php elseif ($h['party_id']): ?><a class="btn btn-sm btn-outline" href="parties.php?action=ledger&id=<?= (int)$h['party_id'] ?>">Ledger</a><?php endif; ?></div>
