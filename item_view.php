@@ -38,11 +38,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'undo_adjust') {
     if (val("SELECT id FROM stock_ledger WHERE ref_type = 'manual_adjust_undo' AND ref_id = ? LIMIT 1", [$adj['id']])) { flash('That adjustment is already deleted.', 'error'); redirect($back); }
     if ($item['serial_tracked']) { flash('This item has serial numbers: correct it from Stock → Adjust with the serial number, so the serial is fixed too.', 'error'); redirect($back); }
     if (is_period_locked(substr($adj['created_at'], 0, 10))) { flash(period_lock_message(), 'error'); redirect($back); }
-    $have = (float)val('SELECT COALESCE(SUM(qty),0) FROM stock WHERE item_id = ? AND location_id = ?', [$id, $adj['location_id']]);
-    if ($adj['change_qty'] > 0 && $have - $adj['change_qty'] < -0.0001) { flash('Only ' . (float)$have . ' left at that place - taking back +' . (float)$adj['change_qty'] . ' would make the stock negative. Check the later sales first.', 'error'); redirect($back); }
-    adjust_stock($id, $adj['location_id'], -(float)$adj['change_qty'], 'manual_adjust_undo', (int)$adj['id'], 'Deleted adjustment #' . $adj['id'] . ($adj['note'] !== '' ? ' (' . $adj['note'] . ')' : ''));
-    log_activity('stock_adjust_undo', "item=$id ledger#{$adj['id']} qty={$adj['change_qty']} loc={$adj['location_id']} note=" . $adj['note']);
-    flash('Adjustment deleted - stock is back to what it was before it.');
+    // Where it comes back from: a "+" adjustment is taken back from its own place first; what
+    // that place no longer holds (sold from there, or it was below zero before) comes from the
+    // places that do hold the item, biggest first. The item's total is never pushed below zero.
+    $note = 'Deleted adjustment #' . $adj['id'] . ($adj['note'] !== '' ? ' (' . $adj['note'] . ')' : '');
+    $moves = [];
+    if ($adj['change_qty'] > 0) {
+        $need = (float)$adj['change_qty'];
+        $byLoc = all('SELECT s.location_id, s.qty, l.name FROM stock s LEFT JOIN locations l ON l.id = s.location_id WHERE s.item_id = ? AND s.qty > 0.0001
+                      ORDER BY (s.location_id = ?) DESC, s.qty DESC', [$id, $adj['location_id']]);
+        foreach ($byLoc as $r) {
+            if ($need <= 0.0001) break;
+            $take = min($need, (float)$r['qty']);
+            $moves[] = [(int)$r['location_id'], $take, $r['name'] ?: 'location #' . $r['location_id']];
+            $need -= $take;
+        }
+        if ($need > 0.0001) {
+            $total = (float)val('SELECT COALESCE(SUM(qty),0) FROM stock WHERE item_id = ?', [$id]);
+            flash('Only ' . (float)$total . ' ' . $item['unit'] . ' of this item is in stock anywhere - taking back +' . (float)$adj['change_qty'] . ' would make it negative. Check the later sales first.', 'error');
+            redirect($back);
+        }
+    } else {
+        $moves[] = [(int)$adj['location_id'], (float)$adj['change_qty'], (string)val('SELECT name FROM locations WHERE id = ?', [$adj['location_id']])];
+    }
+    foreach ($moves as [$lc, $q]) adjust_stock($id, $lc, -$q, 'manual_adjust_undo', (int)$adj['id'], $note);
+    $where = implode(', ', array_map(fn($m) => $m[2] . ' ' . ($m[1] > 0 ? '−' : '+') . (float)abs($m[1]), $moves));
+    log_activity('stock_adjust_undo', "item=$id ledger#{$adj['id']} qty={$adj['change_qty']} loc={$adj['location_id']} taken: $where note=" . $adj['note']);
+    flash('Adjustment deleted (' . $where . '). The item\'s stock is back to what it would be without it.');
     redirect($back);
 }
 

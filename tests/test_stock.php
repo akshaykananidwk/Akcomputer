@@ -1089,10 +1089,11 @@ t_ok('an old open audit posts against TODAY\'s stock, not the snapshot from when
 
 t_group('A manual stock adjustment can be deleted from the item page (the owner\'s "Adjustment a, godown, +1" case)');
 $iv = file_get_contents(dirname(__DIR__) . '/item_view.php');
-t_ok('stock goes back only through adjust_stock(), as an opposite entry that points at the adjustment', strpos($iv, "adjust_stock(\$id, \$adj['location_id'], -(float)\$adj['change_qty'], 'manual_adjust_undo', (int)\$adj['id']") !== false);
+t_ok('stock goes back only through adjust_stock(), as an opposite entry that points at the adjustment', strpos($iv, "adjust_stock(\$id, \$lc, -\$q, 'manual_adjust_undo', (int)\$adj['id'], \$note)") !== false);
 t_ok('only a manual adjustment, never a bill line, can be deleted this way', strpos($iv, "ref_type = 'manual_adjust'\", [(int)post('lid'), \$id]") !== false);
 t_ok('it cannot be deleted twice', strpos($iv, "ref_type = 'manual_adjust_undo' AND ref_id = ?") !== false);
-t_ok('it needs the stock-adjust permission, checks the period lock and refuses negative stock', strpos($iv, "require_perm('stock.adjust');") !== false && strpos($iv, "is_period_locked(substr(\$adj['created_at'], 0, 10))") !== false && strpos($iv, 'would make the stock negative') !== false);
+t_ok('it needs the stock-adjust permission, checks the period lock and never pushes the item\'s total below zero', strpos($iv, "require_perm('stock.adjust');") !== false && strpos($iv, "is_period_locked(substr(\$adj['created_at'], 0, 10))") !== false && strpos($iv, 'would make it negative') !== false);
+t_ok('when its own place holds no more, it is taken back from the places that do (the owner\'s godown 0 / shop 6 case)', strpos($iv, 'ORDER BY (s.location_id = ?) DESC, s.qty DESC') !== false && strpos($iv, "foreach (\$moves as [\$lc, \$q]) adjust_stock(\$id, \$lc, -\$q, 'manual_adjust_undo', (int)\$adj['id'], \$note);") !== false);
 t_ok('serial-numbered items are left to Stock → Adjust, so the serial is fixed too', strpos($iv, "if (\$item['serial_tracked']) { flash(") !== false);
 t_ok('the adjustment and its undo net to nothing in the list', strpos($iv, "elseif (\$le['ref_type'] === 'manual_adjust_undo' && \$le['ref_id']) \$fam = 'adjust';") !== false);
 t_ok('the books value the undo like the adjustment', isset(ledger_stock_moves()['manual_adjust_undo']) && ledger_stock_moves()['manual_adjust_undo'] === ledger_stock_moves()['manual_adjust']);
