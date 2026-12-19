@@ -1086,3 +1086,17 @@ t_ok('...and still sorts by name inside each group',
 $sa = file_get_contents(__DIR__ . '/../stock_audit.php');
 t_ok('an old open audit posts against TODAY\'s stock, not the snapshot from when it was opened',
      strpos($sa, "\$variance = (float)\$l['counted_qty'] - \$now;") !== false && strpos($sa, "\$l['system_qty'] = stock_qty(\$l['item_id'], \$count['location_id']);") !== false);
+
+t_group('A manual stock adjustment can be deleted from the item page (the owner\'s "Adjustment a, godown, +1" case)');
+$iv = file_get_contents(dirname(__DIR__) . '/item_view.php');
+t_ok('stock goes back only through adjust_stock(), as an opposite entry that points at the adjustment', strpos($iv, "adjust_stock(\$id, \$adj['location_id'], -(float)\$adj['change_qty'], 'manual_adjust_undo', (int)\$adj['id']") !== false);
+t_ok('only a manual adjustment, never a bill line, can be deleted this way', strpos($iv, "ref_type = 'manual_adjust'\", [(int)post('lid'), \$id]") !== false);
+t_ok('it cannot be deleted twice', strpos($iv, "ref_type = 'manual_adjust_undo' AND ref_id = ?") !== false);
+t_ok('it needs the stock-adjust permission, checks the period lock and refuses negative stock', strpos($iv, "require_perm('stock.adjust');") !== false && strpos($iv, "is_period_locked(substr(\$adj['created_at'], 0, 10))") !== false && strpos($iv, 'would make the stock negative') !== false);
+t_ok('serial-numbered items are left to Stock → Adjust, so the serial is fixed too', strpos($iv, "if (\$item['serial_tracked']) { flash(") !== false);
+t_ok('the adjustment and its undo net to nothing in the list', strpos($iv, "elseif (\$le['ref_type'] === 'manual_adjust_undo' && \$le['ref_id']) \$fam = 'adjust';") !== false);
+t_ok('the books value the undo like the adjustment', isset(ledger_stock_moves()['manual_adjust_undo']) && ledger_stock_moves()['manual_adjust_undo'] === ledger_stock_moves()['manual_adjust']);
+$ia = t_item(0); $la = (int)val('SELECT id FROM locations ORDER BY id LIMIT 1');
+adjust_stock($ia, $la, 1, 'manual_adjust', null, 'a'); $lid = (int)val("SELECT MAX(id) FROM stock_ledger WHERE item_id = ? AND ref_type = 'manual_adjust'", [$ia]);
+adjust_stock($ia, $la, -1, 'manual_adjust_undo', $lid, 'Deleted adjustment #' . $lid);
+t_eq('after the undo the stock is what it was before the adjustment', (float)val('SELECT COALESCE(SUM(qty),0) FROM stock WHERE item_id = ?', [$ia]), 0);

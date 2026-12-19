@@ -66,7 +66,7 @@ function ledger_adjust_kinds() {
  *  posts its own stock), valued at the item's purchase price: ref => account. */
 function ledger_stock_moves() {
     return ['opening' => '3010', 'import' => '3010',
-            'manual_adjust' => '5100', 'cycle_count' => '5100', 'cycle_count_undo' => '5100', 'serial_fix' => '5100',
+            'manual_adjust' => '5100', 'manual_adjust_undo' => '5100', 'cycle_count' => '5100', 'cycle_count_undo' => '5100', 'serial_fix' => '5100',
             'warranty_out' => '5100', 'warranty_back' => '5100', 'warranty_replace' => '5100',
             'repair_use' => '5000', 'repair_use_undo' => '5000', 'repair_delete' => '5000'];
 }
