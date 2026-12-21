@@ -22,10 +22,12 @@ while (ob_get_level()) ob_end_clean();
 header('Content-Type: application/xml; charset=UTF-8');
 header('X-Robots-Tag: noindex'); // the sitemap file itself shouldn't be indexed as a page
 
-function sm_url($loc, $freq, $prio, $lastmod = '') {
+function sm_url($loc, $freq, $prio, $lastmod = '', $image = '', $caption = '') {
     echo '<url><loc>' . e($loc) . '</loc>'
        . ($lastmod ? '<lastmod>' . e(date('Y-m-d', strtotime($lastmod))) . '</lastmod>' : '')
-       . '<changefreq>' . $freq . '</changefreq><priority>' . $prio . '</priority></url>' . "\n";
+       . '<changefreq>' . $freq . '</changefreq><priority>' . $prio . '</priority>'
+       . ($image !== '' ? '<image:image><image:loc>' . e($image) . '</image:loc>' . ($caption !== '' ? '<image:title>' . e($caption) . '</image:title>' : '') . '</image:image>' : '')
+       . '</url>' . "\n";
 }
 
 $part = get('part');
@@ -43,7 +45,7 @@ if ($part === '' || !in_array($part, $parts, true)) {
     exit;
 }
 
-echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
+echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' . "\n";
 
 if ($part === 'main') {
     sm_url(base_url('') . '/', 'daily', '1.0', today());
@@ -55,7 +57,11 @@ if ($part === 'main') {
 }
 
 if ($part === 'categories') {
-    foreach (seo_cats() as $c) if (seo_slug($c['name']) !== '') sm_url(seo_cat_url($c['name']), 'daily', '0.9', today());
+    $seen = [];
+    foreach (seo_cats() as $c) if (seo_slug($c['name']) !== '') { $seen[seo_slug($c['name'])] = 1; sm_url(seo_cat_url($c['name']), 'daily', '0.9', today()); }
+    // the main categories (Laptop, Storage, Security ...) have their own page too
+    require_once __DIR__ . '/includes/store_ui.php';
+    foreach (store_groups(store_items()) as $g) { $gs = seo_slug($g['name']); if ($gs !== '' && empty($seen[$gs])) { $seen[$gs] = 1; sm_url(seo_cat_url($g['name']), 'daily', '0.9', today()); } }
 }
 
 if ($part === 'brands') {
@@ -65,16 +71,16 @@ if ($part === 'brands') {
 if ($part === 'blog') {
     require_once __DIR__ . '/includes/blog.php';
     sm_url(blog_index_url(), 'weekly', '0.6', today());
+    require_once __DIR__ . '/includes/guides.php';
+    foreach (guides() as $gs => $gg) sm_url(guide_url($gs), 'monthly', '0.7', '2026-12-21');
     foreach (all("SELECT id, name, updated_at FROM items WHERE is_active = 1 AND show_on_website = 1 AND item_type <> 'service' ORDER BY id") as $it) sm_url(blog_url($it), 'monthly', '0.6', $it['updated_at']);
 }
 
 if ($part === 'prices') { echo '</urlset>'; exit; }
 if ($part === 'products') {
-    $items = all('SELECT id, name, brand, model, created_at FROM items WHERE is_active = 1 AND show_on_website = 1 ORDER BY id');
-    foreach ($items as $it) {
-        if ($part === 'products') sm_url(seo_product_url($it), 'weekly', '0.8', $it['created_at']);
-        else sm_url(seo_price_url($it), 'weekly', '0.7', $it['created_at']);
-    }
+    // each product with its photo, so the photos can be found in Google Images as well
+    $items = all('SELECT id, name, brand, model, photo, created_at, updated_at FROM items WHERE is_active = 1 AND show_on_website = 1 ORDER BY id');
+    foreach ($items as $it) sm_url(seo_product_url($it), 'weekly', '0.8', $it['updated_at'] ?: $it['created_at'], trim((string)$it['photo']) !== '' ? base_url($it['photo']) : '', (string)$it['name']);
 }
 
 echo '</urlset>';

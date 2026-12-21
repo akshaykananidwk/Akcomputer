@@ -46,3 +46,28 @@ t_ok('description fits (≤ 158) and says model, price, in stock, warranty', mb_
 [$t2] = seo_product_snippet(['name' => 'Securus 3MP IP Bullet Camera (SS-X)'], 3144.7, false, 'price');
 t_ok('price page title: "… Price in <town>: ₹3,145 (Mon YYYY)"', strpos($t2, 'Price in') !== false && strpos($t2, '₹3,145 (' . date('M Y') . ')') !== false, $t2);
 t_ok('the Migrate button on Settings opens a page that exists in the open root (install/ is closed to the browser on the live server)', strpos(file_get_contents(__DIR__ . '/../settings.php'), 'href="migrate.php"') !== false && strpos((string)@file_get_contents(__DIR__ . '/../migrate.php'), "require __DIR__ . '/install/migrate.php';") !== false);
+
+t_group('Search: old category addresses, main-category pages, photos in the sitemap, Google feed, towns served');
+$live = [['name' => 'Ink Bottle', 'parent' => 'Printers & Scanners', 'n' => 5], ['name' => 'Printer | Scanner', 'parent' => 'Printers & Scanners', 'n' => 9], ['name' => 'Printer Cables', 'parent' => 'Printers & Scanners', 'n' => 2],
+         ['name' => 'Toner | DMP Cartridge', 'parent' => 'Printers & Scanners', 'n' => 7], ['name' => 'Power Supply | SMPS', 'parent' => 'Security', 'n' => 6], ['name' => 'LED Monitor', 'parent' => 'Display', 'n' => 4],
+         ['name' => 'PTZ | PT | 4G | WIFI Camera', 'parent' => 'Security', 'n' => 8], ['name' => 'Pendrive', 'parent' => 'Storage', 'n' => 10], ['name' => 'SD | Micro SD Cards', 'parent' => 'Storage', 'n' => 3],
+         ['name' => 'Laptop Adaptor', 'parent' => 'Laptop', 'n' => 4], ['name' => 'Fiber Accessories', 'parent' => 'Networking', 'n' => 2], ['name' => 'Connector', 'parent' => 'Security', 'n' => 5]];
+$goes = fn($old) => basename(seo_cat_closest($old, $live));
+t_eq('a renamed category\'s old address finds the new one (the owner\'s dead /c/ink-refill, 27 Google impressions)', $goes('ink-refill'), 'ink-bottle', 0);
+t_eq('...word order does not matter', $goes('smps-power-supply'), 'power-supply-smps', 0);
+t_eq('...nor an old word for the same thing', [$goes('cartridge-toner'), $goes('monitor'), $goes('laptop-charger'), $goes('4g-sim-camera'), $goes('fiber-onu'), $goes('bnc-connector')],
+     ['toner-dmp-cartridge', 'led-monitor', 'laptop-adaptor', 'ptz-pt-4g-wifi-camera', 'fiber-accessories', 'connector'], 0);
+t_eq('several equal matches under one main category go to that main category', [$goes('pendrive-memory-card'), $goes('printer-accessories')], ['storage', 'printers-scanners'], 0);
+t_eq('nothing close stays a 404', seo_cat_closest('zzz-nothing', $live), '', 0);
+$cp = file_get_contents(__DIR__ . '/../category.php');
+t_ok('the old address is moved for good (301), and only when no live category has it', strpos($cp, "header('Location: ' . \$to, true, 301);") !== false && strpos($cp, 'if (!$cat && $slug !== \'\') {') !== false);
+t_ok('a main category (Laptop, Storage ...) has its own page', strpos($cp, "store_landing('group', \$group,") !== false);
+$sm = file_get_contents(__DIR__ . '/../sitemap.php');
+t_ok('the sitemap lists the main categories and each product\'s photo', strpos($sm, 'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"') !== false && strpos($sm, '<image:image><image:loc>') !== false && strpos($sm, 'foreach (store_groups(store_items()) as $g)') !== false);
+set_setting('store_areas', "Okha, Mithapur,\n <b>Khambhalia</b>, " . shop_city() . ', okha');
+t_eq('towns served are what the owner typed: cleaned, no repeats, not the shop\'s own town', seo_areas(), ['Okha', 'Mithapur', 'Khambhalia'], 0);
+t_eq('...and Google is told the shop\'s town first, then those', array_column(seo_area_served(), 'name'), array_values(array_filter(array_merge([shop_city()], ['Okha', 'Mithapur', 'Khambhalia']))), 0);
+set_setting('store_areas', '');
+t_eq('no towns typed: nothing is claimed', seo_areas(), [], 0);
+$cf = file_get_contents(__DIR__ . '/../catalog_feed.php');
+t_ok('the Google feed needs the secret key like the Meta one, and leaves out services and products without a photo', strpos($cf, "get('format') === 'google'") > strpos($cf, "hash_equals(setting('catalog_feed_key')") && strpos($cf, "if (\$it['item_type'] === 'service' || trim((string)\$it['photo']) === '') continue;") !== false);

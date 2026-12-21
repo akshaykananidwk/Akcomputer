@@ -16,6 +16,37 @@ if (!hash_equals(setting('catalog_feed_key'), (string)get('key'))) {
 $items = all("SELECT i.*, c.name cat_name FROM items i LEFT JOIN categories c ON c.id = i.category_id
               WHERE i.is_active = 1 AND i.show_on_website = 1 AND i.selling_price > 0 ORDER BY i.id");
 
+// ---------- Google Merchant Center (?format=google): RSS 2.0 with the g: fields ----------
+if (get('format') === 'google') {
+    require_once __DIR__ . '/includes/seo.php';
+    $x = fn($s) => htmlspecialchars(preg_replace('/[^\P{C}\n\t]/u', '', (string)$s), ENT_XML1 | ENT_QUOTES, 'UTF-8');   // no control characters: one bad byte fails the whole feed
+    $parents = [];
+    try { foreach (all('SELECT c.name child, pc.name parent FROM categories c JOIN categories pc ON pc.id = c.parent_id') as $r) $parents[$r['child']] = $r['parent']; } catch (Exception $e) {}
+    while (ob_get_level()) ob_end_clean();
+    header('Content-Type: application/xml; charset=UTF-8');
+    header('X-Robots-Tag: noindex');
+    $app = setting('app_name', 'AK Computer');
+    echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel>'
+       . '<title>' . $x($app) . '</title><link>' . $x(base_url('') . '/') . '</link><description>' . $x($app . ' products') . '</description>' . "\n";
+    foreach ($items as $it) {
+        if ($it['item_type'] === 'service' || trim((string)$it['photo']) === '') continue;   // Google needs a real product with a picture
+        $stockQ = (float)(val('SELECT SUM(qty) FROM stock WHERE item_id = ?', [$it['id']]) ?? 0);
+        $desc = trim(preg_replace('/\s+/', ' ', strip_tags((string)($it['description'] ?? '')))) ?: $it['name'];
+        $cat = (string)($it['cat_name'] ?? '');
+        echo '<item><g:id>AK' . (int)$it['id'] . '</g:id><g:title>' . $x(mb_substr($it['name'], 0, 150)) . '</g:title>'
+           . '<g:description>' . $x(mb_substr($desc, 0, 4900)) . '</g:description><g:link>' . $x(seo_product_url($it)) . '</g:link>'
+           . '<g:image_link>' . $x(preg_match('~^https?://~', $it['photo']) ? $it['photo'] : base_url(ltrim($it['photo'], '/'))) . '</g:image_link>'
+           . '<g:availability>' . ($stockQ > 0 ? 'in_stock' : 'out_of_stock') . '</g:availability>'
+           . '<g:price>' . number_format((float)$it['selling_price'], 2, '.', '') . ' INR</g:price><g:condition>new</g:condition>'
+           . (trim((string)$it['brand']) !== '' ? '<g:brand>' . $x($it['brand']) . '</g:brand>' : '')
+           . (trim((string)$it['model']) !== '' ? '<g:mpn>' . $x($it['model']) . '</g:mpn>' : '<g:identifier_exists>no</g:identifier_exists>')
+           . ($cat !== '' ? '<g:product_type>' . $x((isset($parents[$cat]) ? $parents[$cat] . ' > ' : '') . $cat) . '</g:product_type>' : '')
+           . '</item>' . "\n";
+    }
+    echo '</channel></rss>';
+    exit;
+}
+
 header('Content-Type: text/csv; charset=utf-8');
 header('Content-Disposition: inline; filename="catalog_feed.csv"');
 $out = fopen('php://output', 'w');

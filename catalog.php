@@ -359,6 +359,8 @@ if ($view === 'all') {
     if ($catHead !== '') foreach ($ranked as $it) if (($it['cat_name'] === $catHead || store_group($it) === $catHead) && store_promotable($it)) { $catImg = base_url($it['photo']); break; }
     $title = ($fQ !== '' ? 'Search: ' . $fQ : ($fCat ?: ($fG ?: 'All Products'))) . ' in ' . $city . ' | ' . $c['app'];
     $canon = base_url('catalog.php?view=all') . ($fG !== '' && $fCat === '' && $fBrand === '' && $fQ === '' ? '&g=' . rawurlencode($fG) : '');
+    // one main category, nothing else picked: its own page (/c/laptop) is the one Google should keep
+    if ($fG !== '' && $fCat === '' && $fBrand === '' && $fQ === '' && seo_slug($fG) !== '' && in_array($fG, array_column(store_groups(store_items()), 'name'), true)) $canon = seo_cat_url($fG);
     if ($fQ !== '' || $fBrand !== '' || $fStock || $fSort !== 'popular' || $fMin || $fMax || $page > 1 || $fCat !== '' || $fx) $robots = 'noindex, follow';
 } elseif ($view === 'brands') { $hdrMode = 'back'; $hdrTitle = 'Shop By Brand'; $title = 'Shop By Brand | ' . $c['app'] . ' ' . $city; $canon = base_url('catalog.php?view=brands');
 } elseif ($view === 'cats') { $hdrMode = 'back'; $hdrTitle = 'All Categories'; $title = 'All Categories | ' . $c['app'] . ' ' . $city; $canon = base_url('catalog.php?view=cats'); }

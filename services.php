@@ -40,7 +40,7 @@ $metaDesc = $sv ? $sv['desc'] : 'Computer repair, laptop repair, CCTV installati
 <?= seo_jsonld([
     '@context' => 'https://schema.org', '@type' => 'Service',
     'name' => $sv['name'] . ' — ' . shop_city(), 'serviceType' => $sv['name'],
-    'areaServed' => ['@type' => 'City', 'name' => shop_city()],
+    'areaServed' => seo_area_served(),
     'provider' => ['@type' => 'ElectronicsStore', 'name' => $app_name, 'telephone' => (string)$co['phone'],
                    'address' => ['@type' => 'PostalAddress', 'streetAddress' => (string)$co['address'],
                                  'addressLocality' => shop_city(), 'addressRegion' => setting('shop_state', tenant_active() ? '' : 'Gujarat'), 'addressCountry' => 'IN']],
@@ -58,6 +58,7 @@ $metaDesc = $sv ? $sv['desc'] : 'Computer repair, laptop repair, CCTV installati
   <div class="scard">
     <h1><?= $sv['emoji'] ?> <?= e($sv['name']) ?> in <?= e(shop_place()) ?></h1>
     <?php foreach ($sv['paras'] as $p): ?><p><?= e($p) ?></p><?php endforeach; ?>
+    <?php if (seo_areas()): ?><p><strong>Areas we serve:</strong> <?= e(implode(', ', array_merge([shop_city()], seo_areas()))) ?>.</p><?php endif; ?>
     <div class="chips" style="margin-top:14px">
       <?php foreach ($sv['points'] as $pt): ?><a href="<?= e($curl) ?>" onclick="return false" style="cursor:default">✔ <?= e($pt) ?></a><?php endforeach; ?>
     </div>

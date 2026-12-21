@@ -37,6 +37,36 @@ function seo_company() {
 }
 
 /** Website categories (only ones that actually have live products). */
+/** The words of a category address that carry meaning ("printer-accessories" -> printer). */
+function seo_cat_words($slug) {
+    $syn = ['charger' => 'adaptor', 'adapter' => 'adaptor', 'refill' => 'bottle', 'drive' => 'disk', 'memory' => 'ram', 'card' => 'sd', 'cam' => 'camera', 'cartridge' => 'toner', 'onu' => 'fiber'];
+    $out = [];
+    foreach (explode('-', seo_slug($slug)) as $w) {
+        if (strlen($w) > 3) $w = preg_replace('/s$/', '', $w);
+        if ($w === '' || in_array($w, ['and', 'the', 'for', 'with', 'other', 'accessorie', 'accessory'], true)) continue;
+        $out[$syn[$w] ?? $w] = 1;
+    }
+    return array_keys($out);
+}
+
+/** A category address that no longer exists (renamed or merged): the live category that
+ *  shares the most words with it, or the main category when several of its own tie.
+ *  Returns the URL to send the visitor (and Google) to, or '' when nothing is close.
+ *  $cats: [['name' =>, 'parent' =>, 'n' =>], ...] */
+function seo_cat_closest($slug, array $cats) {
+    $want = seo_cat_words($slug); if (!$want) return '';
+    $best = 0; $hits = [];
+    foreach ($cats as $c) {
+        $score = count(array_intersect($want, seo_cat_words($c['name'])));
+        if ($score > $best) { $best = $score; $hits = [$c]; } elseif ($score && $score === $best) $hits[] = $c;
+    }
+    if (!$hits) return '';
+    $parents = array_unique(array_map(fn($h) => (string)$h['parent'], $hits));
+    if (count($hits) > 1 && count($parents) === 1 && $parents[0] !== '' && seo_slug($parents[0]) !== '') return seo_cat_url($parents[0]);
+    usort($hits, fn($a, $b) => $b['n'] <=> $a['n']);
+    return seo_cat_url($hits[0]['name']);
+}
+
 function seo_cats() {
     static $c = null;
     if ($c === null) $c = all('SELECT c.name, COUNT(*) n, MIN(i.selling_price) pmin, MAX(i.selling_price) pmax
@@ -71,6 +101,21 @@ function seo_breadcrumbs($crumbs) {
     return seo_jsonld(['@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => $items]);
 }
 
+/** The nearby towns the shop really serves, as the owner typed them (Settings → store). */
+function seo_areas() {
+    $city = mb_strtolower(trim((string)shop_city()));
+    $out = [];
+    foreach (preg_split('/[,\n]+/', (string)setting('store_areas', '')) as $a) {
+        $a = trim(preg_replace('/\s+/', ' ', strip_tags($a)));
+        if ($a !== '' && mb_strlen($a) <= 40 && mb_strtolower($a) !== $city && !isset($out[mb_strtolower($a)])) $out[mb_strtolower($a)] = $a;   // the first spelling stays
+    }
+    return array_slice(array_values($out), 0, 20);
+}
+/** schema.org areaServed: the shop's own town, then the towns it serves. */
+function seo_area_served() {
+    return array_map(fn($n) => ['@type' => 'City', 'name' => $n], array_values(array_filter(array_merge([shop_city()], seo_areas()))));
+}
+
 function seo_localbusiness_jsonld() {
     $co = seo_company();
     $app = setting('app_name', 'AK Computer');
@@ -85,7 +130,7 @@ function seo_localbusiness_jsonld() {
                       'addressLocality' => shop_city(), 'addressRegion' => setting('shop_state', tenant_active() ? '' : 'Gujarat'), 'addressCountry' => 'IN'],
         'priceRange' => '₹₹',
         'openingHours' => 'Mo-Su 09:00-21:00',
-    ]);
+    ] + (seo_areas() ? ['areaServed' => seo_area_served()] : []));
 }
 
 function seo_faq_jsonld($qas) {

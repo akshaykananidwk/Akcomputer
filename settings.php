@@ -487,6 +487,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'save_store') {
     foreach (['store_announce', 'store_banners', 'store_faqs', 'store_testimonials', 'store_deal_ends'] as $k) set_setting($k, trim(post($k)));
     set_setting('store_deal_item', (string)(int)post('store_deal_item'));
     set_setting('store_show_qty', post('store_show_qty') ? '1' : '0');
+    set_setting('store_areas', mb_substr(trim(strip_tags((string)post('store_areas'))), 0, 600));   // nearby towns served, shown on the service pages
     // Google Analytics 4 (loads only after the visitor accepts cookies) and Cloudflare Turnstile
     $ga = strtoupper(trim((string)post('ga4_id')));
     set_setting('ga4_id', preg_match('/^G-[A-Z0-9]{4,16}$/', $ga) ? $ga : '');
@@ -1197,6 +1198,12 @@ if ($metaNum !== '' && $gwNum !== '' && substr($metaNum, -10) !== substr($gwNum,
 
 <?php if ($cat === 'store'): ?>
 <div class="card">
+  <h3>🛒 Google Merchant Center feed (free product listings on Google)</h3>
+  <?php if (setting('catalog_feed_key', '') === '') set_setting('catalog_feed_key', bin2hex(random_bytes(10))); ?>
+  <p class="muted">Every website product that has a photo and a price, in Google's format. In <strong>Google Merchant Center → Products → Feeds → Scheduled fetch</strong> paste this link; Google then shows your products, with price and stock, in the Shopping tab and product results. Prices and stock follow the shop automatically.</p>
+  <input type="text" readonly value="<?= e(base_url('catalog_feed.php?format=google&key=' . setting('catalog_feed_key'))) ?>" onclick="this.select()" style="width:100%">
+</div>
+<div class="card">
   <h3>🛍️ Online Store Design</h3>
   <p class="muted">The website home page is controlled from here — Save and it is live at once. Leave anything blank and a good default design is used.</p>
   <form method="post" class="mt">
@@ -1213,6 +1220,9 @@ if ($metaNum !== '' && $gwNum !== '' && substr($metaNum, -10) !== substr($gwNum,
         <b>Out-of-stock items "Out of stock" only is written</b>, whether this switch is on or off.
       </p>
     </div>
+    <div><label>📍 Nearby towns you also serve <span class="muted" style="font-weight:normal">(installation, repair, delivery — separated by commas; only places you really go to)</span></label>
+      <input type="text" name="store_areas" value="<?= e(setting('store_areas')) ?>" placeholder="e.g. Okha, Mithapur, Khambhalia" maxlength="600">
+      <p class="muted" style="font-size:12.5px">Shown on the service pages and told to Google as your service area, so a search like "CCTV installation in Okha" can find you.</p></div>
     <div class="form-row cols-2">
       <div><label>📈 Google Analytics 4 — Measurement ID <span class="muted" style="font-weight:normal">(G-XXXXXXXXXX · loads only after a visitor accepts cookies)</span></label>
         <input type="text" name="ga4_id" value="<?= e(setting('ga4_id')) ?>" placeholder="G-XXXXXXXXXX" autocomplete="off"></div>

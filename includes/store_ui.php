@@ -532,12 +532,12 @@ function store_footer() {
   <div class="cols">
     <div class="about">
       <div class="logo" style="margin-bottom:8px"><span class="mark"><?= e(mb_strtoupper(mb_substr(preg_replace('/[^\p{L}]/u', '', $c['app']), 0, 2))) ?></span><span class="nm"><?= e($c['app']) ?></span></div>
-      <?php if ($c['own']): ?><p class="muted">Computer, Laptop, CCTV, Networking, Printer, Accessories, Repairs and IT services — <?= e(shop_place()) ?>.</p><?php endif; ?>
+      <?php if ($c['own']): ?><p class="muted">Computer, Laptop, CCTV, Networking, Printer, Accessories, Repairs and IT services — <?= e(shop_place()) ?>.<?= seo_areas() ? ' Also serving ' . e(implode(', ', seo_areas())) . '.' : '' ?></p><?php endif; ?>
       <?php if (trim((string)$co['address']) !== ''): ?><p style="margin-top:8px;display:flex;gap:6px"><?= store_icon('pin') ?><span><?= e($co['address']) ?></span></p><?php endif; ?>
       <?php if (!empty($co['phone'])): ?><a href="tel:<?= e(preg_replace('/[^\d+]/', '', $co['phone'])) ?>">📞 <?= e($co['phone']) ?></a><?php endif; ?>
       <?php if ($c['wa']): ?><a href="https://wa.me/<?= e($c['wa']) ?>" target="_blank" rel="noopener">💬 WhatsApp +<?= e($c['wa']) ?></a><?php endif; ?>
     </div>
-    <div><h3>Categories</h3><?php foreach (array_slice($groups, 0, 12) as $g): ?><a href="<?= e(store_group_url($g['name'])) ?>"><?= e($g['name']) ?></a><?php endforeach; ?>
+    <div><h3>Categories</h3><?php foreach (array_slice($groups, 0, 12) as $g): ?><a href="<?= e(seo_slug($g['name']) !== '' ? seo_cat_url($g['name']) : store_group_url($g['name'])) ?>"><?= e($g['name']) ?></a><?php endforeach; ?>
       <a href="<?= e(base_url('catalog.php?view=cats')) ?>">All categories →</a></div>
     <div><h3>Services</h3><?php foreach (seo_services() as $slug => $sv): ?><a href="<?= e(seo_service_url($slug)) ?>"><?= e($sv['name']) ?></a><?php endforeach; ?></div>
     <div><h3>Help</h3>
@@ -591,9 +591,13 @@ function store_landing($kind, $name, array $items, $canonical) {
     $topOther = array_slice(array_keys($other), 0, 6);
     // "from ₹" uses the real starting price of the range, not a stray cap or connector filed with it
     sort($prices); $from = $prices[(int)floor((count($prices) - 1) * 0.1)];
-    if ($kind === 'cat') {
+    if ($kind !== 'brand') {
         $title = $name . ' Price in ' . $city . ' – ' . count($items) . ' Models from ' . seo_inr($from) . ' | ' . $c['app'];
         if (mb_strlen($title) > 68) $title = $name . ' Price in ' . $city . ' – from ' . seo_inr($from);
+        if ($kind === 'group') {   // a main category: its whole price list
+            $title = $name . ' Price List in ' . $city . ' – ' . count($items) . ' Products from ' . seo_inr($from) . ' | ' . $c['app'];
+            if (mb_strlen($title) > 68) $title = $name . ' Price List in ' . $city . ' – ' . count($items) . ' Products';
+        }
         $h1 = $name . ' in ' . $city;
         $desc = 'Buy ' . $name . ' in ' . shop_place() . ' at ' . $c['app'] . ': ' . count($items) . ' products from ₹' . money($from) . ($topOther ? ', brands ' . implode(', ', array_slice($topOther, 0, 5)) : '') . '. Price and stock shown, warranty, WhatsApp ordering.';
     } else {
@@ -613,7 +617,7 @@ function store_landing($kind, $name, array $items, $canonical) {
     $head = seo_jsonld($ld) . seo_breadcrumbs([[$c['app'], base_url('') . '/'], [$name]]) . seo_faq_jsonld($faqs) . seo_localbusiness_jsonld();
     store_head($title, $desc, $canonical, $head, $f !== '' ? 'noindex, follow' : '');
     store_header('back', $name);
-    store_nav(store_groups(store_items()), $kind === 'cat' ? (store_parents()[$name] ?? $name) : '');
+    store_nav(store_groups(store_items()), $kind !== 'brand' ? (store_parents()[$name] ?? $name) : '');
     $img = ''; foreach ($list as $i) if (store_promotable($i)) { $img = base_url($i['photo']); break; } ?>
 <main>
   <section class="sec" style="margin-top:4px">

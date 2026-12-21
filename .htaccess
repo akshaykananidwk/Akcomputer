@@ -21,6 +21,7 @@ ErrorDocument 404 /404.php
   RewriteRule ^s/?$ services.php [L]
   RewriteRule ^blog/?$ blog.php [L,QSA]
   RewriteRule ^blog/([0-9]+)(/.*)?$ blog.php?id=$1 [L,QSA]
+  RewriteRule ^guide/([a-z0-9-]+)/?$ blog.php?g=$1 [L,QSA]
   RewriteRule ^privacy/?$ privacy.php [L]
   RewriteRule ^terms/?$ terms.php [L]
   # any other address that is not a real file or folder: the store's own 404 page

@@ -5,10 +5,60 @@ require_once __DIR__ . '/includes/init.php';
 require_once __DIR__ . '/includes/seo.php';
 require_once __DIR__ . '/includes/store_ui.php';
 require_once __DIR__ . '/includes/blog.php';
+require_once __DIR__ . '/includes/guides.php';
 
 $c = store_ctx(); $city = shop_city() ?: 'Dwarka'; $brandName = $c['app'] . ' ' . $city;
 $all = array_values(array_filter(store_items(), fn($x) => $x['item_type'] !== 'service'));
 $id = (int)get('id');
+$gslug = seo_slug(get('g'));
+
+// ---------- a general buying guide (/guide/{slug}) ----------
+if ($gslug !== '') {
+    $g = guides()[$gslug] ?? null;
+    if (!$g) {
+        http_response_code(404);
+        store_head('Guide not available | ' . $c['app'], 'This guide is not available.', '', '', 'noindex');
+        store_header('back', 'Not found');
+        echo '<main class="sec" style="max-width:520px"><div class="panel empty">' . store_icon('search') . '<h3>This guide is not available</h3><a class="btn" href="' . e(blog_index_url()) . '">All guides</a></div></main>';
+        store_footer(); store_end('home'); exit;
+    }
+    site_visit_track('guide');
+    $url = guide_url($gslug);
+    // our own products of this kind, with today's price (nothing here is typed by hand)
+    $ours = array_slice(store_sort(array_values(array_filter($all, fn($x) => (float)$x['selling_price'] > 0 && preg_match($g['match'], ($x['cat_name'] ?? '') . ' ' . $x['name'])))), 0, 8);
+    $cats = array_slice(array_keys(array_count_values(array_filter(array_map(fn($x) => (string)($x['cat_name'] ?? ''), $ours)))), 0, 6);
+    $title = mb_strlen($g['title'] . ' | ' . $c['app']) <= 70 ? $g['title'] . ' | ' . $c['app'] : $g['title'];
+    $ld = ['@context' => 'https://schema.org', '@type' => 'Article', 'headline' => mb_substr($g['h1'], 0, 110), 'description' => $g['desc'], 'url' => $url, 'mainEntityOfPage' => $url,
+           'datePublished' => '2026-12-21T10:00:00+05:30', 'dateModified' => '2026-12-21T10:00:00+05:30',
+           'author' => ['@type' => 'Organization', 'name' => $brandName, 'url' => base_url('') . '/'],
+           'publisher' => ['@type' => 'Organization', 'name' => $brandName, 'logo' => ['@type' => 'ImageObject', 'url' => $c['logo'] ?: base_url('assets/icon-192.png')]]];
+    store_head($title, $g['desc'], $url, seo_jsonld($ld) . seo_faq_jsonld($g['faq']) . seo_breadcrumbs([[$c['app'], base_url('') . '/'], ['Blog', blog_index_url()], [$g['h1']]]) . '<meta property="og:type" content="article">');
+    store_header('back', 'Buying guide');
+    store_nav(store_groups(store_items())); ?>
+<main class="sec blog" style="max-width:820px">
+  <p class="muted" style="font-size:13px"><a href="<?= e(blog_index_url()) ?>">Blog</a> › Guides</p>
+  <h1><?= e($g['h1']) ?></h1>
+  <p class="muted" style="font-size:13px">By <?= e($brandName) ?> · 21 December 2026</p>
+  <p class="lead"><?= e($g['intro']) ?></p>
+  <?php foreach ($g['sections'] as [$h, $paras, $ul, $tbl]): ?>
+  <h2><?= e($h) ?></h2>
+  <?php foreach ($paras as $x): ?><p><?= e($x) ?></p><?php endforeach; ?>
+  <?php if ($ul): ?><ul><?php foreach ($ul as $x): ?><li><?= e($x) ?></li><?php endforeach; ?></ul><?php endif; ?>
+  <?php if ($tbl): ?><table class="spec"><tbody><?php foreach ($tbl as [$k, $v]): ?><tr><th scope="row"><?= e($k) ?></th><td><?= e($v) ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?>
+  <?php endforeach; ?>
+  <?php if ($ours): ?>
+  <h2>At <?= e($brandName) ?>: prices today</h2>
+  <table class="spec cmp"><tbody><?php foreach ($ours as $x): ?><tr><th scope="row"><a href="<?= e(seo_product_url($x)) ?>"><?= e(blog_short($x['name'])) ?></a></th><td>₹<?= money(dealer_price($x['selling_price'], $c['pct'])) ?></td></tr><?php endforeach; ?></tbody></table>
+  <?php if ($cats): ?><div class="chips" style="flex-wrap:wrap;margin-top:10px"><?php foreach ($cats as $cn): if (seo_slug($cn) === '') continue; ?><a class="chip" href="<?= e(seo_cat_url($cn)) ?>">All <?= e($cn) ?> →</a><?php endforeach; ?></div><?php endif; ?>
+  <?php endif; ?>
+  <h2>Frequently asked questions</h2>
+  <?php foreach ($g['faq'] as $q => $a): ?><details class="panel faq" style="padding:0 16px;margin-bottom:8px"><summary><?= e($q) ?></summary><p style="padding-bottom:12px"><?= e($a) ?></p></details><?php endforeach; ?>
+  <?php if ($c['wa']): ?><p style="margin-top:18px"><a class="btn wa block" href="https://wa.me/<?= e($c['wa']) ?>?text=<?= rawurlencode('Hello! I read your guide: ' . $g['h1'] . ' - I need help choosing.') ?>" target="_blank" rel="noopener"><?= store_icon('wa') ?> Not sure which one? Ask us on WhatsApp</a></p><?php endif; ?>
+  <h2>More guides</h2>
+  <ul><?php foreach (guides() as $os => $og): if ($os !== $gslug): ?><li><a href="<?= e(guide_url($os)) ?>"><?= e($og['h1']) ?></a></li><?php endif; endforeach; ?></ul>
+</main>
+<?php store_footer(); store_end('home'); exit;
+}
 
 if (!$id) {
     // ---------- the list of guides ----------
@@ -24,6 +74,15 @@ if (!$id) {
   <h1 style="font-size:24px;margin:6px 0 4px">Buying Guides</h1>
   <p class="muted" style="margin-bottom:12px">Honest guides from <?= e($brandName) ?> for every product we sell – price, specifications, uses and what to check before you buy.</p>
   <form method="get" action="<?= e(blog_index_url()) ?>" class="field" style="flex-direction:row;gap:8px"><input name="q" value="<?= e($q) ?>" placeholder="Search guides" style="flex:1" aria-label="Search guides"><button class="btn" type="submit">Search</button></form>
+  <?php if ($q === '' && $page === 1): ?>
+  <h2 style="font-size:18px;margin:14px 0 8px">Guides: how to choose</h2>
+  <div class="blist" style="margin-bottom:18px">
+  <?php foreach (guides() as $gs => $gg): ?>
+    <a class="panel bcard" href="<?= e(guide_url($gs)) ?>"><span class="ti"><?= store_icon('search') ?></span><span><small>Guide</small><b><?= e($gg['h1']) ?></b></span></a>
+  <?php endforeach; ?>
+  </div>
+  <h2 style="font-size:18px;margin:14px 0 8px">Product guides</h2>
+  <?php endif; ?>
   <div class="blist">
   <?php foreach ($show as $x): ?>
     <a class="panel bcard" href="<?= e(blog_url($x)) ?>"><span class="ti"><?php if ($x['photo']): ?><img src="<?= e(store_img($x['photo'], 160)) ?>" alt="" loading="lazy" width="64" height="64"><?php else: ?><?= store_icon(store_cat_icon($x['cat_name'] ?: 'box')) ?><?php endif; ?></span>
@@ -78,6 +137,8 @@ $dp = dealer_price($it['selling_price'], $c['pct']); ?>
   <?php if ($ul): ?><ul><?php foreach ($ul as $x): ?><li><?= e($x) ?></li><?php endforeach; ?></ul><?php endif; ?>
   <?php if ($cmp): ?><table class="spec cmp"><tbody><?php foreach ($cmp as $x): ?><tr><th scope="row"><a href="<?= e(blog_url($x)) ?>"><?= e(blog_short($x['name'])) ?></a></th><td>₹<?= money(dealer_price($x['selling_price'], $c['pct'])) ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?>
   <?php endforeach; ?>
+  <?php $fit = array_slice(array_filter(guides(), fn($gg) => preg_match($gg['match'], ($it['cat_name'] ?? '') . ' ' . $it['name'])), 0, 3, true);
+        if ($fit): ?><h2>Read also</h2><ul><?php foreach ($fit as $gs => $gg): ?><li><a href="<?= e(guide_url($gs)) ?>"><?= e($gg['h1']) ?></a></li><?php endforeach; ?></ul><?php endif; ?>
   <h2>Frequently asked questions</h2>
   <?php foreach ($p['faq'] as $q => $a): ?><details class="panel faq" style="padding:0 16px;margin-bottom:8px"><summary><?= e($q) ?></summary><p style="padding-bottom:12px"><?= e($a) ?></p></details><?php endforeach; ?>
   <p style="margin-top:18px"><a class="btn block" href="<?= e($purl) ?>">See price &amp; order <?= e(blog_short($it['name'])) ?></a></p>
