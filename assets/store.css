@@ -471,7 +471,8 @@ p { margin: 0; }
 @media (min-width: 960px) { .hdr .logo.desk { display: flex; margin-right: 8px; } .hdr-title { flex: 1; visibility: hidden; } }   /* the page's own heading says it; the space keeps the buttons on the right, clear of the search */
 .ft-store details summary { cursor: pointer; font-weight: 700; color: var(--muted); font-size: 12.5px; padding: 6px 0; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-.two .field { margin: 0; }
+.two .field { margin: 0; min-width: 0; }
+.two .field input { width: 100%; min-width: 0; }
 /* order tracker: Placed → Confirmed → Packed → Delivered */
 .track { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); margin: 14px 0 6px; padding: 0; counter-reset: st; }
 .track li { position: relative; text-align: center; font-size: 11.5px; font-weight: 600; color: var(--muted); padding-top: 30px; counter-increment: st; }

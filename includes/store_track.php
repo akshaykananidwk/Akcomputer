@@ -124,3 +124,23 @@ function store_capi_send(array $payload, $http = null) {
     } catch (Throwable $e) { /* tracking never breaks an order */ }
     return false;
 }
+
+/** The ad or link this visitor came by, for the order record: the newest click's utm_source / utm_medium / utm_campaign / gclid / fbclid.
+ *  Kept for the visit in the session. Only after "Accept" on the cookie notice does store.js also keep it on the device for 30 days
+ *  (cookie akc_src), so an order placed some days after the click still shows its ad. */
+const STORE_SRC = ['utm_source' => 100, 'utm_medium' => 100, 'utm_campaign' => 150, 'gclid' => 255, 'fbclid' => 512];
+function store_src_clean($in) {
+    $out = [];
+    foreach (STORE_SRC as $k => $max) {
+        $v = is_array($in) && is_string($in[$k] ?? null) ? $in[$k] : '';
+        if ($k === 'gclid' || $k === 'fbclid') $v = preg_match('/^[\w.~-]{1,' . $max . '}$/', $v) ? $v : '';   // a cut-off click id is of no use
+        else $v = mb_substr(trim((string)preg_replace('/[<>\p{C}]/u', '', $v)), 0, $max);
+        if ($v !== '') $out[$k] = $v;
+    }
+    return $out;
+}
+function store_src() {
+    if ($new = store_src_clean($_GET)) $_SESSION['akc_src'] = $new;
+    elseif (empty($_SESSION['akc_src']) && !empty($_COOKIE['akc_src'])) $_SESSION['akc_src'] = store_src_clean(json_decode((string)$_COOKIE['akc_src'], true));
+    return $_SESSION['akc_src'] ?? [];
+}

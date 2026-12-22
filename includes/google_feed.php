@@ -51,3 +51,39 @@ function google_category_id($cat, $name) {
     foreach ($rest as $re => $id) if (preg_match('/' . $re . '/i', $name)) return $id;
     return '';
 }
+
+/** What is wrong with a barcode, in words; '' = Google accepts it. */
+function gtin_fault($code) {
+    $c = trim((string)$code);
+    if ($c === '') return 'No barcode';
+    if (gtin_valid($c) !== '') return '';
+    $n = preg_replace('/[\s-]/', '', $c);
+    if (!ctype_digit($n)) return "\"$c\" is the shop's own code, not a number from the box";
+    if (!in_array(strlen($n), [8, 12, 13, 14], true)) return "\"$c\" has " . strlen($n) . ' digits (a real one has 8, 12, 13 or 14)';
+    return "\"$c\" is not a real product number — one digit is probably mistyped";
+}
+
+/** What is wrong with a product's photo; '' = 500 x 500 or more. Reads only the picture's own file header, so hundreds are quick. */
+function photo_fault($photo) {
+    $p = trim((string)$photo);
+    if ($p === '') return 'No photo';
+    if (preg_match('~^https?://~', $p)) return 'The photo is on another website, so its size is not known — upload it here';
+    $s = @getimagesize(dirname(__DIR__) . '/' . ltrim(strtok($p, '?'), '/'));
+    if (!$s) return 'The photo file is missing or damaged';
+    return min($s[0], $s[1]) < 500 ? "$s[0] × $s[1] pixels" : '';
+}
+
+/** ['photo' | 'price' | 'barcode' => [[item, what is wrong], ...]] for Items → Products to Fix. */
+function product_faults(array $items) {
+    $out = ['photo' => [], 'price' => [], 'barcode' => []];
+    $codes = array_count_values(array_filter(array_map(fn($i) => gtin_valid($i['barcode']), $items)));
+    foreach ($items as $it) {
+        if (($w = photo_fault($it['photo'])) !== '') $out['photo'][] = [$it, $w];
+        if ((float)$it['selling_price'] <= 0) $out['price'][] = [$it, 'Price is 0'];
+        $w = gtin_fault($it['barcode']);
+        if ($w === '' && $codes[gtin_valid($it['barcode'])] > 1) $w = "\"{$it['barcode']}\" is on more than one product";
+        if ($w !== '') $out['barcode'][] = [$it, $w];
+    }
+    usort($out['barcode'], fn($a, $b) => ($a[1] === 'No barcode') <=> ($b[1] === 'No barcode'));   // the wrong ones first
+    return $out;
+}

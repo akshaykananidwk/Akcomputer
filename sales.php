@@ -475,6 +475,13 @@ if ($action === 'new' || $action === 'edit') {
                           'staff_id' => (int)$ap['staff_id']]];
             $apptId = (int)$ap['id'];
         }
+    } elseif ((int)get('web_order') && can('weborders.view')) {
+        // a website or app order: its customer, its items at the price the customer
+        // saw and the delivery charge are filled in. Nothing is saved until this form is.
+        require_once __DIR__ . '/includes/store_order.php';
+        if ($wo = row('SELECT * FROM web_orders WHERE id = ?', [(int)get('web_order')])) {
+            [$preSale, $preItems, $woOut] = store_order_bill($wo, $companies[0]['id'] ?? 0, $u['location_id']);
+        }
     } elseif ((int)get('park')) {
         $pk = row('SELECT * FROM parked_bills WHERE id = ?', [(int)get('park')]);
         if ($pk) {
@@ -527,7 +534,14 @@ if ($action === 'new' || $action === 'edit') {
     $page_title = $isEdit ? 'Edit Bill ' . $editSale['invoice_no'] : 'New Bill';
     include __DIR__ . '/includes/header.php';
     ?>
-    <?php if ($est && ($est['src'] ?? '') === 'assistant'): ?><div class="flash flash-info">🧑‍💼 From Sales Assistant <?= count($estItems) ?> items filled in — check the quantities and prices, then save.</div>
+    <?php if (!empty($wo)): ?><div class="flash flash-info">🌐 From website order <b><?= e($wo['order_no']) ?></b> — its total is <b>₹<?= money($wo['total']) ?></b><?= (float)($wo['ship_charge'] ?? 0) > 0 ? ' with ₹' . money($wo['ship_charge']) . ' courier charge (in Shipping)' : '' ?>. Check it and save.
+      <?= !empty($wo['paid_at']) ? '<br>💳 Already paid online: ₹' . money($wo['paid_amount']) . ' by Razorpay — do not take it again. Write it in "Paid now" and choose the payment mode it came by, not cash.'
+        : '<br>"Paid now" is 0: write there what the customer has paid. Left at 0, the bill is saved as due.' ?>
+      <br>These are the full prices the customer saw. If you choose a GST firm, GST is added on top of them.</div>
+      <?php if ($woOut): ?><div class="flash flash-error">Not filled in, because they are no longer in Items: <?= e(implode(', ', $woOut)) ?></div><?php endif; ?>
+      <?php if ($wo['status'] === 'cancelled'): ?><div class="flash flash-error">This order was cancelled.</div><?php endif; ?>
+      <?php if ($bl = store_order_bills()[$wo['order_no']] ?? null): ?><div class="flash flash-error">A bill for this order is already there: <a href="sale_view.php?id=<?= (int)$bl['id'] ?>"><?= e($bl['invoice_no']) ?></a></div><?php endif; ?>
+    <?php elseif ($est && ($est['src'] ?? '') === 'assistant'): ?><div class="flash flash-info">🧑‍💼 From Sales Assistant <?= count($estItems) ?> items filled in — check the quantities and prices, then save.</div>
     <?php elseif ($est): ?><div class="flash flash-info">Converting <?= e($est['estimate_no']) ?> — serial-tracked items will need their serial re-selected.</div><?php endif; ?>
     <?php if ($isEdit && array_filter($editItems, fn($it) => $it['serials'])): ?><div class="flash flash-info">Serial-tracked items' serial numbers will need to be re-selected.</div><?php endif; ?>
     <?php if ($isEdit && !is_full_admin() && strtotime($editSale['created_at']) < time() - 86400): ?><div class="flash flash-info">⏳ This bill is more than 24 hours old — saving will not apply the change directly, it goes for admin approval.</div><?php endif; ?>

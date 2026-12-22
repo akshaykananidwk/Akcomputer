@@ -16,7 +16,8 @@ $page = [
     ['Where we deliver',
      store_delivery_line($city)],
     ['Delivery charge',
-     $india ? ($charge > 0 ? 'Courier charge is Rs ' . money($charge) . ' per order anywhere in India. It is added to the order total in the cart when you choose home delivery. Shop pickup is free.' : 'Courier delivery is free anywhere in India. Shop pickup is free too.')
+     $india ? ($charge > 0 ? (($free = store_free_pins()) ? 'Home delivery is free for PIN code' . (count($free) > 1 ? 's ' : ' ') . implode(', ', $free) . '. For every other PIN code in India the' : 'For every PIN code in India the')
+                         . ' courier charge is Rs ' . money($charge) . ' per order. It is added to the order total in the cart when you write the PIN code of the delivery address. Shop pickup is free.' : 'Courier delivery is free anywhere in India. Shop pickup is free too.')
             : 'Local delivery is arranged with you when the order is confirmed. Shop pickup is free.'],
     ['Order confirmation & dispatch',
      'Every website order is confirmed by our team on WhatsApp or a phone call before it is sent. In-stock products are normally handed to the courier within 1-2 working days of confirmation and payment. Products shown "on order" are procured first and we tell you the date.'],

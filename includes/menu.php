@@ -46,6 +46,7 @@ return simple_filter_menu(plan_filter_menu([
         ['categories_arrange.php', 'Arrange Categories (Shop style)', 'items.edit', null, null],
         ['item_names.php', 'Clear Product Names', 'items.edit', null, null],
         ['products_content.php', 'Product Descriptions & SEO', 'items.edit', null, null],
+        ['products_check.php', 'Products to Fix (photo, price, barcode)', 'items.edit', null, null],
         ['ai_categorize.php', 'AI Categories (Auto-sort)', 'items.edit', null, null],
         ['batches.php', 'Batch / Expiry Tracking', 'batches.view', 'batches.php?action=new', 'batches.add'],
     ]],

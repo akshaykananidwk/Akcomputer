@@ -64,7 +64,7 @@ t_eq('...nor an old word for the same thing', [$goes('cartridge-toner'), $goes('
 t_eq('several equal matches under one main category go to that main category', [$goes('pendrive-memory-card'), $goes('printer-accessories')], ['storage', 'printers-scanners'], 0);
 t_eq('nothing close stays a 404', seo_cat_closest('zzz-nothing', $live), '', 0);
 $cp = file_get_contents(__DIR__ . '/../category.php');
-t_ok('the old address is moved for good (301), and only when no live category has it', strpos($cp, "header('Location: ' . \$to, true, 301);") !== false && strpos($cp, 'if (!$cat && $slug !== \'\') {') !== false);
+t_ok('the old address is moved for good (301), and only when no live category has it', preg_match("/header\('Location: ' \. \\\$to .*, true, 301\);/", $cp) === 1 && strpos($cp, 'if (!$cat && $slug !== \'\') {') !== false);
 t_ok('a main category (Laptop, Storage ...) has its own page', strpos($cp, "store_landing('group', \$group,") !== false);
 $sm = file_get_contents(__DIR__ . '/../sitemap.php');
 t_ok('the sitemap lists the main categories and each product\'s photo', strpos($sm, 'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"') !== false && strpos($sm, '<image:image><image:loc>') !== false && strpos($sm, 'foreach (store_groups(store_items()) as $g)') !== false);

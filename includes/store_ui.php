@@ -484,7 +484,7 @@ function store_cart_sheet() {
     $pickup = trim((string)($c['co']['address'] ?? '')) ?: shop_place();
     $cu = $c['cust']; $da = $cu ? (sc_addresses($cu['id'])[0] ?? null) : null;
     $pre = ['name' => $da['name'] ?? ($cu['name'] ?? ($c['acct']['name'] ?? '')), 'mobile' => $da['mobile'] ?? ($cu['mobile'] ?? ($c['acct']['mobile'] ?? '')),
-            'address' => $da['address'] ?? '', 'area' => $da['area'] ?? shop_city(), 'pincode' => $da['pincode'] ?? '']; ?>
+            'address' => $da['address'] ?? '', 'area' => $da['area'] ?? (store_ship_india() ? '' : shop_city()), 'pincode' => $da['pincode'] ?? '']; ?>
 <section class="sheet" id="cart" aria-label="Cart" aria-modal="true" role="dialog">
   <div class="sheet-h"><h2>Your Cart</h2><button class="hbtn" type="button" data-close aria-label="Close"><?= store_icon('x') ?></button></div>
   <div data-cart-lines></div>
@@ -502,9 +502,10 @@ function store_cart_sheet() {
     <div data-addr>
       <div class="field"><label for="co_a">Address</label><input id="co_a" name="address" maxlength="255" autocomplete="street-address" value="<?= e($pre['address']) ?>"></div>
       <div class="two" style="grid-template-columns:1.4fr 1fr">
-        <div class="field" style="margin:0"><label for="co_c">Area / City</label><input id="co_c" name="area" autocomplete="address-level2" value="<?= e($pre['area']) ?>"></div>
-        <div class="field" style="margin:0"><label for="co_p">Pincode</label><input id="co_p" name="pincode" inputmode="numeric" pattern="[0-9]{6}" autocomplete="postal-code" value="<?= e($pre['pincode']) ?>"></div>
+        <div class="field" style="margin:0"><label for="co_c">Area / City</label><input id="co_c" name="area" autocomplete="address-level2" placeholder="Town or city" value="<?= e($pre['area']) ?>"></div>
+        <div class="field" style="margin:0"><label for="co_p">PIN code</label><input id="co_p" name="pincode" inputmode="numeric" maxlength="6" pattern="[1-9][0-9]{5}" autocomplete="postal-code" value="<?= e($pre['pincode']) ?>"></div>
       </div>
+      <?php if (store_ship_india()): ?><p class="muted" style="font-size:13px;margin:6px 0 12px">Delivery: <?= e(store_ship_rule()) ?>.</p><?php endif; ?>
       <?php if ($cu && !$da): ?><label class="chip" style="margin-bottom:12px"><input type="checkbox" name="save_addr" value="1" checked> Save this address to my account</label><?php endif; ?>
     </div>
     <p class="muted" data-pickup hidden style="font-size:13px;margin:-4px 0 12px">Pick up at: <?= e($pickup) ?></p>
@@ -577,7 +578,7 @@ function store_tail($active = 'home', $index = null) {
     if ($c['wa']): ?><a class="fab-wa" href="https://wa.me/<?= e($c['wa']) ?>?text=<?= rawurlencode('Hello ' . $c['app'] . '!') ?>" target="_blank" rel="noopener" aria-label="WhatsApp"><?= store_icon('wa') ?></a><?php endif; ?>
 <div class="toast" data-toast role="status"></div>
 <script>window.AKC = <?= json_encode(['wa' => $c['wa'], 'app' => $c['app']] + store_track_ids() + ['ev' => store_track_private() ? [] : store_track_event(), 'priv' => store_track_private(), 'privacy' => base_url('privacy.php'), 'vt' => current_user() ? '' : site_visit_token(), 'base' => base_url(''), 'idx' => base_url('catalog.php?index=1'),
-    'ship' => store_ship_india() ? store_ship_charge() : null, 'syn' => store_synonyms(), 'csrf' => csrf_token(), 'admin' => $c['admin'], 'place' => shop_city(), 'cust' => (bool)$c['cust']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    'ship' => store_ship_india() ? store_ship_charge() : null, 'pins' => store_free_pins(), 'src' => store_src() ?: null, 'syn' => store_synonyms(), 'csrf' => csrf_token(), 'admin' => $c['admin'], 'place' => shop_city(), 'cust' => (bool)$c['cust']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>;
 <?php if ($index !== null): ?>window.AKC_IDX = <?= json_encode($index, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;<?php endif; ?></script>
 <script src="<?= e(base_url('assets/store.js')) ?>?v=<?= asset_v('store.js') ?>" defer></script>
 <?php }
@@ -656,3 +657,5 @@ function store_404($what) {
     echo '<main class="sec" style="max-width:520px"><div class="panel empty">' . store_icon('search') . '<h3>' . e($what) . ' not found</h3><p>It may have moved. Try the search, or browse everything.</p><a class="btn" href="' . e(base_url('catalog.php?view=all')) . '">Browse products</a></div></main>';
     store_footer(); store_end('home'); exit;
 }
+
+store_src();   // an ad click may land on any store page: note where the visitor came from

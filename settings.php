@@ -493,6 +493,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'save_store') {
     set_setting('google_site_verification', implode(' ', array_slice(array_unique($gsv[0]), 0, 5)));
     set_setting('store_ship_india', post('store_ship_india') ? '1' : '0');                           // courier to all of India
     set_setting('store_ship_charge', (string)max(0, min(5000, round((float)post('store_ship_charge'), 2))));
+    $pins = store_free_pins(post('store_free_pins')); set_setting('store_free_pins', implode(', ', $pins));   // home delivery is free there
+    if ($bad = array_diff(preg_split('/[\s,;]+/', trim((string)post('store_free_pins')), -1, PREG_SPLIT_NO_EMPTY), $pins)) flash('Not a 6-digit PIN code, so it was not saved: ' . mb_substr(implode(', ', $bad), 0, 120), 'error');
     set_setting('store_return_days', (string)max(0, min(90, (int)post('store_return_days'))));
     // Google Analytics 4 (loads only after the visitor accepts cookies) and Cloudflare Turnstile
     $ga = strtoupper(trim((string)post('ga4_id')));
@@ -1245,7 +1247,9 @@ if ($metaNum !== '' && $gwNum !== '' && substr($metaNum, -10) !== substr($gwNum,
         <div><label>Returns accepted within how many days? (0 = bring it to the shop with the bill)</label>
           <input type="number" name="store_return_days" min="0" max="90" step="1" value="<?= (int)setting('store_return_days', '0') ?>"></div>
       </div>
-      <p class="muted" style="font-size:12.5px">Written on every product page, the FAQ, the <a href="shipping_policy.php" target="_blank" rel="noopener">Shipping &amp; Returns page</a> and sent to Google with the Merchant Center feed. The courier charge is added when the order is confirmed with the customer.</p>
+      <div style="margin-top:8px"><label>PIN codes with <b>free</b> home delivery <span class="muted" style="font-weight:normal">(separated by commas · every other PIN code pays the courier charge · empty = nobody is free)</span></label>
+        <input type="text" name="store_free_pins" value="<?= e(implode(', ', store_free_pins())) ?>" placeholder="361335" inputmode="text" maxlength="800"></div>
+      <p class="muted" style="font-size:12.5px">Written on every product page, the FAQ, the <a href="shipping_policy.php" target="_blank" rel="noopener">Shipping &amp; Returns page</a> and sent to Google with the Merchant Center feed. The charge is worked out from the customer's PIN code and added to the order, on the website and in the mobile app.</p>
     </div>
     <div><label>✅ Google verification code <span class="muted" style="font-weight:normal">(Merchant Center / Search Console → "Add an HTML tag" — paste the tag or just its code; several may be separated by a space)</span></label>
       <input type="text" name="google_site_verification" value="<?= e(setting('google_site_verification')) ?>" placeholder="google-site-verification code" autocomplete="off"></div>

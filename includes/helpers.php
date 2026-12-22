@@ -188,13 +188,23 @@ function site_verify_codes() {
 /** Courier delivery to all of India (Settings → Online Store): on/off, the charge per order, the return days. */
 function store_ship_india() { return setting('store_ship_india', '0') === '1'; }
 function store_ship_charge() { return max(0, round((float)setting('store_ship_charge', '0'), 2)); }
+/** PIN codes with free home delivery (Settings → Online Store). The owner's own shop starts with Dwarka, 361335; another shop on the platform with none. */
+function store_free_pins($text = null) {
+    preg_match_all('/(?<!\d)[1-9]\d{5}(?!\d)/', (string)($text ?? setting('store_free_pins', function_exists('tenant_active') && tenant_active() ? '' : '361335')), $m);
+    return array_slice(array_values(array_unique($m[0])), 0, 100);
+}
+/** The charge in words: "Rs 99.00 per order, free for PIN code 361335". */
+function store_ship_rule() {
+    if (($ch = store_ship_charge()) <= 0) return 'free delivery';
+    $free = store_free_pins();
+    return 'Rs ' . money($ch) . ' per order' . ($free ? ', free for PIN code' . (count($free) > 1 ? 's ' : ' ') . implode(', ', $free) : '');
+}
 function store_return_days() { return max(0, min(90, (int)setting('store_return_days', '0'))); }
 /** One sentence on where the shop delivers, for the product page, the FAQ and the policy page. */
 function store_delivery_line($city = null) {
     $city = $city ?: (shop_city() ?: 'our town');
     if (!store_ship_india()) return "We deliver in $city and nearby, or keep it ready for pickup at the shop.";
-    $ch = store_ship_charge();
-    return 'We deliver all over India by courier (' . ($ch > 0 ? 'courier charge Rs ' . money($ch) . ' per order' : 'free delivery')
+    return 'We deliver all over India by courier (' . (store_ship_charge() > 0 ? 'courier charge ' : '') . store_ship_rule()
          . "), deliver locally in $city, or keep it ready for pickup at the shop.";
 }
 /** "Dwarka, Gujarat" - the town and state, for pages and messages. */

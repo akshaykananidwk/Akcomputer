@@ -40,13 +40,17 @@
   }
   function cardInfo(el) { return { n: el.dataset.n, p: parseFloat(el.dataset.p) || 0, f: el.dataset.f || '', m: el.dataset.m || '' }; }
   // courier charge for home delivery (null = the shop does not courier). For the screen only: the server works it out again
-  function shipNow() { var p = $('[data-checkout] [name=fulfil]:checked'); return A.ship === null || A.ship === undefined || (p && p.value === 'Shop pickup') ? null : A.ship; }
+  function pinNow() { var p = $('#co_p'); return p ? p.value.replace(/\D/g, '') : ''; }
+  function shipNow() {   // null = pickup, or the shop does not courier; 0 = free for this PIN code
+    var p = $('[data-checkout] [name=fulfil]:checked');
+    return A.ship === null || A.ship === undefined || (p && p.value === 'Shop pickup') ? null : (A.pins.indexOf(pinNow()) > -1 ? 0 : A.ship);
+  }
   function paintTotal(goods) {
     var rows = $('[data-ship-rows]'), s = shipNow();
     if (goods === undefined) { goods = 0; Object.keys(cart).forEach(function (id) { goods += cart[id].q * cart[id].p; }); }
     rows.hidden = A.ship === null || A.ship === undefined;
     $('[data-cart-goods]').textContent = money(goods);
-    $('[data-ship-lab]').textContent = s === null ? 'Shop pickup' : 'Courier charge'; $('[data-ship-amt]').textContent = s ? money(s) : 'Free';
+    $('[data-ship-lab]').textContent = s === null ? 'Shop pickup' : s ? 'Courier charge' : 'Delivery' + (pinNow().length === 6 ? ' (PIN ' + pinNow() + ')' : ''); $('[data-ship-amt]').textContent = s ? money(s) : 'Free';
     $('[data-cart-total]').textContent = money(goods + (s || 0));
   }
   function paintCart() {
@@ -154,9 +158,11 @@
       var pick = form.querySelector('[name=fulfil]:checked').value === 'Shop pickup';
       $('[data-addr]').hidden = pick; $('[data-pickup]').hidden = !pick;
       var ad = form.querySelector('[name=address]'); if (ad) ad.required = !pick;
+      form.querySelector('[name=pincode]').required = !pick && A.ship !== null;   // the charge depends on it
       paintTotal();
     };
     form.addEventListener('change', fulfil); fulfil();
+    $('#co_p').addEventListener('input', function () { paintTotal(); });
     form.addEventListener('submit', function () { paintCart(); store.set('akcCartSent', cart); form.querySelector('[name=ads_ok]').value = A.adsOk ? '1' : ''; });
   }
   function waOrder() {
@@ -164,7 +170,7 @@
     var f = new FormData(form), lines = [], tot = 0;
     Object.keys(cart).forEach(function (id) { var it = cart[id]; tot += it.q * it.p; lines.push('• ' + it.n + (it.m ? ' (' + it.m + ')' : '') + ' × ' + it.q + ' = ' + money(it.q * it.p)); });
     var where = f.get('fulfil') === 'Shop pickup' ? 'Shop pickup' : ['Delivery to', f.get('address'), f.get('area'), f.get('pincode')].filter(Boolean).join(' ');
-    var msg = 'Hello ' + A.app + '! I would like to order:\n\n' + lines.join('\n') + '\n' + (shipNow() ? '\nCourier charge: ' + money(shipNow()) : '') + '\nTotal: ' + money(tot + (shipNow() || 0)) +
+    var msg = 'Hello ' + A.app + '! I would like to order:\n\n' + lines.join('\n') + '\n' + (shipNow() ? '\nCourier charge: ' + money(shipNow()) + (pinNow().length < 6 && A.pins.length ? ' (free for PIN ' + A.pins.join(', ') + ')' : '') : shipNow() === 0 ? '\nDelivery: Free' : '') + '\nTotal: ' + money(tot + (shipNow() || 0)) +
       '\nName: ' + (f.get('customer_name') || '') + '\nMobile: ' + (f.get('mobile') || '') + '\n' + where + '\nPayment: ' + f.get('pay_method') + (f.get('order_notes') ? '\nNote: ' + f.get('order_notes') : '');
     window.open('https://wa.me/' + A.wa + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
     track('generate_lead', cartItems(), 'wa:' + cartKey());   // the products only - never the name, number or address in the message
@@ -396,6 +402,10 @@ document.addEventListener('click', function (e) {
   }
   function load(ok) {   // ok = the letters the visitor said yes to
     A.adsOk = ok.indexOf('m') > -1;
+    if (A.src) {   // the ad this visitor came by, kept 30 days from the click: an order placed later still shows it
+      var src = 'akc_src=' + encodeURIComponent(JSON.stringify(A.src));
+      if (document.cookie.split('; ').indexOf(src) < 0) document.cookie = src + ';path=/;max-age=2592000;samesite=lax' + (location.protocol === 'https:' ? ';secure' : '');
+    }
     if (A.priv) return;   // account pages (login, address, orders) carry no tracking
     var want = function (x) { return need.indexOf(x) > -1 && ok.indexOf(x) > -1 && !on[x]; };
     if ((want('g') || want('a')) && !window.gtag) {

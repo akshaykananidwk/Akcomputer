@@ -23,7 +23,8 @@ if (!$cat && $slug !== '') {
     $live = [];
     foreach ($items as $i) { $n = (string)($i['cat_name'] ?? ''); if ($n === '') continue; $live[$n] = ['name' => $n, 'parent' => store_group($i) === $n ? '' : store_group($i), 'n' => ($live[$n]['n'] ?? 0) + 1]; }
     $to = seo_cat_closest($slug, array_values($live));
-    if ($to !== '') { header('Location: ' . $to, true, 301); exit; }
+    $src = http_build_query(store_src_clean($_GET));   // an ad's click id must arrive with the visitor
+    if ($to !== '') { header('Location: ' . $to . ($src !== '' ? (strpos($to, '?') === false ? '?' : '&') . $src : ''), true, 301); exit; }
 }
 if (!$cat) store_404('Category');
 

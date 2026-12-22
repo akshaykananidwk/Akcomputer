@@ -154,7 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'order') {
         : ($name === '' || mb_strlen($name) < 2 ? 'Please write your name.'
         : (!preg_match('/^[6-9]\d{9}$/', $mobile) ? 'Please write a 10-digit mobile number.'
         : (post('fulfil') !== 'Shop pickup' && trim((string)post('address')) === '' ? 'Please write the delivery address (or choose Shop pickup).'
-        : ($pin !== '' && !preg_match('/^\d{6}$/', $pin) ? 'The pincode has 6 digits.'
+        : (($pin !== '' || (store_ship_india() && post('fulfil') !== 'Shop pickup')) && !preg_match('/^[1-9]\d{5}$/', $pin) ? 'Please write the 6-digit PIN code of the delivery address - the delivery charge depends on it.'
         : (trim((string)post('website')) !== '' || !api_rate_ok('web_order:' . client_ip(), 12, 3600) ? 'Too many orders from here - please call or WhatsApp us.' : '')))));
     if ($orderErr !== '') { flash($orderErr, 'error'); $cart = []; }
     if ($name && $mobile && $cart) {
@@ -176,12 +176,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'order') {
         if ($clean) {
             $goods = round($total, 2);
             $fulfil = post('fulfil') === 'Shop pickup' ? 'Shop pickup' : 'Home delivery';
-            [$ship, $total] = store_order_money($goods, $fulfil);   // the courier charge, never taken from the browser
-            if ($ship > 0) $itemsTxt .= 'Courier charge = ₹' . money($ship) . "\n";
+            [$ship, $total] = store_order_money($goods, $fulfil, $pin);   // the delivery charge, from the PIN code; never taken from the browser
+            $deliv = ['ship_charge' => $ship, 'pincode' => $fulfil === 'Shop pickup' || !store_ship_india() ? '' : $pin];
+            [$sl, $sa] = store_ship_line($deliv);
+            if ($sl !== '') $itemsTxt .= "$sl = $sa\n";
             $refCode = strtoupper(trim($_COOKIE['akc_ref'] ?? ''));
             $referrer = $refCode !== '' ? row('SELECT * FROM referrers WHERE code = ? AND is_active = 1', [$refCode]) : null;
-            $addr = $fulfil === 'Shop pickup' ? 'Shop pickup' : implode(', ', array_filter(array_map('trim', [post('address'), post('area'), post('pincode')])));
-            $addr = mb_substr($addr, 0, 255);
+            $addr = $fulfil === 'Shop pickup' ? 'Shop pickup' : mb_substr(implode(', ', array_filter(array_map('trim', [post('address'), post('area')]))), 0, 246) . ($pin !== '' ? ", $pin" : '');
             $pay = in_array(post('pay_method'), array_merge(['UPI', 'Cash on delivery / at shop', 'Bank transfer'], store_rzp_ready() ? [STORE_PAY_ONLINE] : []), true) ? post('pay_method') : '';
             $notes = trim($fulfil . ($pay !== '' ? ' · Pay: ' . $pay : '') . (trim(post('order_notes')) !== '' ? ' · ' . trim(post('order_notes')) : ''));
             $notes = mb_substr($notes, 0, 255);
@@ -190,7 +191,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'order') {
                $webAcct ? (int)$webAcct['id'] : null]);
             $oid = insert_id();
             q('UPDATE web_orders SET order_no = ? WHERE id = ?', [doc_no('WEB', $oid), $oid]);
-            if (store_order_v108()) q('UPDATE web_orders SET ship_charge = ? WHERE id = ?', [$ship, $oid]);
+            store_order_extra($oid, $deliv + store_src());   // and the ad or link the customer came by
             if ($cust) {   // a logged-in customer: the order is on their account; the address can be kept for next time
                 q('UPDATE web_orders SET store_customer_id = ? WHERE id = ?', [(int)$cust['id'], $oid]);
                 if (post('save_addr') && $fulfil !== 'Shop pickup' && trim(post('address')) !== ''

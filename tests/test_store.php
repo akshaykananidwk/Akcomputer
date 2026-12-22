@@ -117,8 +117,8 @@ t_ok('the value reported is the products\' own, the courier charge goes in its o
 foreach ($keep as $k => $v) set_setting($k, $v);
 
 t_group('Online store: the courier charge is added on the server, once per order');
-$keepS = []; foreach (['store_ship_india', 'store_ship_charge', 'razorpay_key_id', 'razorpay_key_secret', 'razorpay_webhook_secret'] as $k) $keepS[$k] = setting($k);
-set_setting('store_ship_india', '1'); set_setting('store_ship_charge', '99');
+$keepS = []; foreach (['store_ship_india', 'store_ship_charge', 'store_free_pins', 'razorpay_key_id', 'razorpay_key_secret', 'razorpay_webhook_secret'] as $k) $keepS[$k] = setting($k);
+set_setting('store_ship_india', '1'); set_setting('store_ship_charge', '99'); set_setting('store_free_pins', '361335');
 t_eq('home delivery: 1,450.50 + 99 = 1,549.50', store_order_money(1450.50, 'Home delivery'), [99.0, 1549.5]);
 t_eq('shop pickup is free', store_order_money(1450.50, 'Shop pickup'), [0.0, 1450.5]);
 t_eq('once per order, however many products', store_order_money(3 * 14.08 + 2 * 999, 'Home delivery'), [99.0, 2139.24]);
@@ -133,8 +133,8 @@ set_setting('store_ship_charge', '99'); set_setting('store_ship_india', '0');
 t_eq('all-India delivery off = no charge, as before', store_order_money(100, 'Home delivery'), [0.0, 100.0]);
 set_setting('store_ship_india', '1');
 $catSrc = file_get_contents(__DIR__ . '/../catalog.php');
-t_ok('the order is saved with the server\'s total and charge; nothing about money is read from the form', strpos($catSrc, '[$ship, $total] = store_order_money($goods, $fulfil);') < strpos($catSrc, 'INSERT INTO web_orders') && strpos($catSrc, "SET ship_charge = ? WHERE id = ?', [\$ship, \$oid]") !== false && !preg_match("/post\('(ship|total|price|ship_charge)'/", $catSrc));
-t_ok('the shop\'s WhatsApp message has the courier line; a referral partner earns on the products only', strpos($catSrc, "'Courier charge = ₹' . money(\$ship)") !== false && strpos($catSrc, '$comm = round($goods *') !== false);
+t_ok('the order is saved with the server\'s total and charge; nothing about money is read from the form', strpos($catSrc, '[$ship, $total] = store_order_money($goods, $fulfil, $pin);') < strpos($catSrc, 'INSERT INTO web_orders') && strpos($catSrc, 'store_order_extra($oid, $deliv + store_src());') !== false && !preg_match("/post\('(ship|total|price|ship_charge)'/", $catSrc));
+t_ok('the shop\'s WhatsApp message has the courier line; a referral partner earns on the products only', strpos($catSrc, '$itemsTxt .= "$sl = $sa\\n";') !== false && strpos($catSrc, '$comm = round($goods *') !== false);
 t_eq('AK Earn hears the amount of the products, not the courier', ak_earn_web_order(['id' => 1, 'order_no' => 'WEB-1', 'total' => 1549.5, 'ship_charge' => 99, 'items_json' => '[]', 'customer_name' => 'A', 'mobile' => '9812345678'])['amount'], 1450.5);
 ob_start(); store_cart_sheet(); $cs = ob_get_clean(); ob_start(); store_tail('home'); $tl = ob_get_clean();
 t_ok('the cart shows products, courier charge and total as separate lines', strpos($cs, 'data-ship-rows') !== false && strpos($cs, 'data-ship-amt') !== false && strpos($tl, '"ship":99') !== false);
@@ -182,3 +182,74 @@ t_ok('"no identifier" is said only when there is no brand, model or barcode', st
 
 t_group('Online store: home page says where the shop is and where it delivers');
 t_ok('all-India on: shop in the town, delivers all over India; off: as before', strpos($catSrc, "\$allIndia ? \"Technology Store in \$heroCity,\" : 'Your Trusted'") !== false && strpos($catSrc, "'Delivering All Over India'") !== false && strpos($catSrc, "'All India delivery<br>by courier' : 'Fast delivery<br>in '") !== false);
+
+t_group('Online store: free home delivery by PIN code (website and app, one rule)');
+$keepS = []; foreach (['store_ship_india', 'store_ship_charge', 'store_free_pins'] as $k) $keepS[$k] = setting($k);
+q("DELETE FROM settings WHERE name = 'store_free_pins'");
+t_ok('nobody has saved it yet: Dwarka 361335 is free, and only for the owner\'s own shop', strpos(file_get_contents(__DIR__ . '/../includes/helpers.php'), "setting('store_free_pins', function_exists('tenant_active') && tenant_active() ? '' : '361335')") !== false);
+set_setting('store_ship_india', '1'); set_setting('store_ship_charge', '99'); set_setting('store_free_pins', '361335');
+t_eq('Dwarka: free; Rajkot, Okha and Delhi pay 99', [store_order_money(1000, 'Home delivery', '361335'), store_order_money(1000, 'Home delivery', '360001')[1], store_order_money(1000, 'Home delivery', '361350')[1], store_order_money(1000, 'Home delivery', '110075')[1]], [[0.0, 1000.0], 1099.0, 1099.0, 1099.0]);
+t_eq('no PIN code, or a trick around it, pays', [store_order_money(1000, 'Home delivery', '')[0], store_order_money(1000, 'Home delivery', ' 361335')[0], store_order_money(1000, 'Home delivery', '3613350')[0]], [99.0, 99.0, 99.0]);
+t_eq('the box in Settings: commas, spaces or lines; wrong ones and doubles are dropped', [store_free_pins("361335, 361350\n360001;361335 12345 0361335 1234567"), store_free_pins('')], [['361335', '361350', '360001'], []]);
+set_setting('store_free_pins', '361335, 361350');
+t_eq('a PIN code added in Settings is free at once', store_order_money(1000, 'Home delivery', '361350')[0], 0.0);
+set_setting('store_free_pins', '');
+t_eq('an empty box = nobody is free (it does not fall back to Dwarka)', store_order_money(1000, 'Home delivery', '361335')[0], 99.0);
+set_setting('store_free_pins', '361335');
+t_eq('the delivery line of an order: charge, free, and nothing for pickup or an old order', [store_ship_line(['ship_charge' => 99, 'pincode' => '360001']), store_ship_line(['ship_charge' => 0, 'pincode' => '361335']), store_ship_line(['ship_charge' => 0, 'pincode' => null])], [['Courier charge (PIN 360001)', '₹99.00'], ['Delivery (PIN 361335)', 'Free'], ['', '']]);
+t_ok('the customer sees "Free" for Dwarka', preg_match('/Delivery \(PIN 361335\)\s*Free.*Total/s', strip_tags(store_order_lines_html(['items_json' => '[]', 'total' => 500, 'ship_charge' => 0, 'pincode' => '361335']))) === 1);
+t_eq('the app: a new one sends the PIN code and the choice', [store_app_delivery(['fulfil' => 'Home delivery', 'pincode' => '360 001', 'address' => 'X']), store_app_delivery(['fulfil' => 'Shop pickup', 'pincode' => '360001', 'address' => ''])], [['Home delivery', '360001'], ['Shop pickup', '']]);
+t_eq('...an older one: the PIN is read from the address, never the town\'s name (Delhi has a Dwarka too)', [store_app_delivery(['address' => 'Temple road, Dwarka 361335']), store_app_delivery(['address' => 'Dwarka - 361 335']), store_app_delivery(['address' => 'Sector 10, Dwarka, Delhi']), store_app_delivery(['address' => 'Call 9812345678'])], [['Home delivery', '361335'], ['Home delivery', '361335'], ['Home delivery', ''], ['Home delivery', '']]);
+t_eq('...no address at all: nothing to courier, so no charge', store_order_money(500, ...store_app_delivery(['address' => ' ']))[0], 0.0);
+$apiS = file_get_contents(__DIR__ . '/../api.php');
+t_ok('a customer from another town does not find "Dwarka" already written in the address', strpos(file_get_contents(__DIR__ . '/../includes/store_ui.php'), "store_ship_india() ? '' : shop_city()") !== false);
+t_ok('the app\'s order is priced by the same function, and the app is told the rule to show it', strpos($apiS, '[$ship, $total] = store_order_money($goods, $fulfil, $pin);') !== false && strpos($apiS, "'free_pins' => store_free_pins()") !== false && !preg_match("/\\\$b\['(ship|ship_charge|total|price)'\]/", $apiS));
+t_ok('product page, FAQ and policy say the same rule', strpos(store_delivery_line('Dwarka'), 'courier charge Rs 99.00 per order, free for PIN code 361335') !== false && strpos(file_get_contents(__DIR__ . '/../shipping_policy.php'), "'Home delivery is free for PIN code'") !== false);
+foreach ($keepS as $k => $v) set_setting($k, $v);
+
+t_group('Website order -> new bill: filled in, not saved');
+q("INSERT INTO items (name, selling_price, tax_rate, is_active, show_on_website) VALUES ('T-Bill Camera', 1450.50, 18, 1, 1)"); $bi = insert_id();
+q("INSERT INTO parties (name, type, mobile, is_active) VALUES ('T-Bill Party', 'customer', '+91 98111 22233', 1)"); $bp = insert_id();
+$cnt = fn() => [(int)val('SELECT COUNT(*) FROM sales'), (int)val('SELECT COUNT(*) FROM stock_ledger'), (int)val('SELECT COUNT(*) FROM payments')]; $c0 = $cnt();
+$wo = ['order_no' => 'WEB-T7', 'customer_name' => 'Ramesh', 'mobile' => '9811122233', 'address' => '12 Street, Rajkot, 360001', 'ship_charge' => 99, 'total' => 3000,
+       'items_json' => json_encode([['id' => $bi, 'name' => 'T-Bill Camera', 'qty' => 2, 'price' => 1450.50, 'total' => 2901], ['id' => 99999999, 'name' => 'Gone item', 'qty' => 1, 'price' => 5]])];
+[$bs, $bl, $bo] = store_order_bill($wo, 1, 1);
+t_eq('customer, saved party (by mobile), address and the order number', [$bs['customer_name'], $bs['customer_mobile'], $bs['party_id'], $bs['delivery_address'], $bs['notes']], ['Ramesh', '9811122233', $bp, '12 Street, Rajkot, 360001', 'Website order WEB-T7']);
+t_eq('items at the price the customer saw, the courier charge in Shipping: the bill comes to the order\'s total', [count($bl), $bl[0]['price'], $bl[0]['qty'] * $bl[0]['price'] + $bs['shipping']], [1, 1450.5, 3000.0]);
+t_eq('an item that is gone from Items is named, not dropped in silence', $bo, ['Gone item']);
+t_eq('nothing was written: no bill, stock movement or payment', $cnt(), $c0);
+$salS = file_get_contents(__DIR__ . '/../sales.php');
+t_ok('it needs the right to see website orders, and the bill page only fills the form', strpos($salS, "(int)get('web_order') && can('weborders.view')") !== false && strpos($salS, "post('web_order')") === false);
+t_eq('pickup leaves the delivery address empty', store_order_bill(['address' => 'Shop pickup', 'items_json' => '[]'] + $wo, 1, 1)[0]['delivery_address'], '');
+
+t_group('Website order: which ad or link it came by');
+$keepSes = $_SESSION['akc_src'] ?? null; $keepG = $_GET; $keepC = $_COOKIE; unset($_SESSION['akc_src'], $_COOKIE['akc_src']);
+$_GET = ['utm_source' => 'google', 'utm_medium' => 'cpc', 'utm_campaign' => 'New Year CCTV', 'gclid' => 'Cj0KCQ-ab_1', 'other' => 'x'];
+t_eq('the five are kept from the address, nothing else', store_src(), ['utm_source' => 'google', 'utm_medium' => 'cpc', 'utm_campaign' => 'New Year CCTV', 'gclid' => 'Cj0KCQ-ab_1']);
+$_GET = ['id' => '5'];
+t_eq('...still known on the next pages', store_src()['gclid'], 'Cj0KCQ-ab_1');
+$_GET = ['fbclid' => 'IwAR0abc'];
+t_eq('a newer click replaces the older one whole (no mixing of two ads)', store_src(), ['fbclid' => 'IwAR0abc']);
+unset($_SESSION['akc_src']); $_GET = []; $_COOKIE['akc_src'] = json_encode(['utm_source' => 'facebook', 'evil' => '1']);
+t_eq('back after some days: read from the device\'s cookie, cleaned again', store_src(), ['utm_source' => 'facebook']);
+t_eq('rubbish does no harm: script tags, arrays, over-long click ids, a broken cookie', [store_src_clean(['utm_source' => '</script><b>x', 'utm_medium' => ['a'], 'gclid' => str_repeat('a', 300), 'fbclid' => 'a"b']), store_src_clean('x'), mb_strlen(store_src_clean(['utm_campaign' => str_repeat('અ', 400)])['utm_campaign'])], [['utm_source' => '/scriptbx'], [], 150]);
+$_SESSION['akc_src'] = ['utm_source' => '</script><script>alert(1)</script>']; ob_start(); store_tail('home'); $tl = ob_get_clean();
+t_ok('it can never break out of the page\'s script', strpos($tl, '<script>alert(1)') === false);
+q("INSERT INTO web_orders (customer_name, mobile, items_json, total) VALUES ('Src', '9812345678', '[]', 1)"); $so = insert_id();
+store_order_extra($so, ['ship_charge' => 0.0, 'pincode' => '', 'utm_source' => 'google', 'gclid' => 'abc', 'not_a_column' => 1]); $sr = row('SELECT * FROM web_orders WHERE id = ?', [$so]);
+t_eq('saved on the order; a column that is not migrated yet is skipped, not an error', [$sr['utm_source'], $sr['gclid'], $sr['fbclid'], $sr['pincode']], ['google', 'abc', null, null]);
+t_ok('an old category address keeps the ad\'s click id when it sends the visitor on', strpos(file_get_contents(__DIR__ . '/../category.php'), 'http_build_query(store_src_clean($_GET))') !== false);
+t_ok('kept on the device only after "Accept"', ($pA = strpos($jsS, "'akc_src='")) > strpos($jsS, 'function load(ok)') && $pA < strpos($jsS, 'if (A.priv) return;'));
+$_GET = $keepG; $_COOKIE = $keepC; if ($keepSes === null) unset($_SESSION['akc_src']); else $_SESSION['akc_src'] = $keepSes;
+
+t_group('Items -> Products to Fix');
+$dir = __DIR__ . '/../uploads'; $mk = function ($n, $w, $h) use ($dir) { $im = imagecreatetruecolor($w, $h); imagepng($im, "$dir/$n"); return "uploads/$n"; };
+$pB = $mk('t_fix_big.png', 500, 500); $pS = $mk('t_fix_small.png', 900, 499); file_put_contents("$dir/t_fix_bad.png", 'x');
+t_eq('photo: 500 x 500 is fine; 900 x 499, none, broken and missing are not', [photo_fault($pB), photo_fault($pS), photo_fault(''), photo_fault('uploads/t_fix_bad.png') !== '', photo_fault('uploads/nope.png') !== ''], ['', '900 × 499 pixels', 'No photo', true, true]);
+$it = fn($id, $p, $pr, $b) => ['id' => $id, 'name' => "P$id", 'photo' => $p, 'selling_price' => $pr, 'barcode' => $b];
+$fx = product_faults([$it(1, $pB, 10, '4006381333931'), $it(2, $pS, 0, ''), $it(3, $pB, 5, '123456'), $it(4, $pB, 5, '4006381333932'), $it(5, $pB, 5, 'AK000005')]);
+t_eq('each product is in the lists it belongs to, wrong barcodes before missing ones', [array_map(fn($x) => $x[0]['id'], $fx['photo']), array_map(fn($x) => $x[0]['id'], $fx['price']), array_map(fn($x) => $x[0]['id'], $fx['barcode'])], [[2], [2], [3, 4, 5, 2]]);
+t_eq('the same real barcode on two products is wrong on both', count(product_faults([$it(1, $pB, 1, '4006381333931'), $it(2, $pB, 1, '4006381 333931')])['barcode']), 2);
+foreach (['t_fix_big.png', 't_fix_small.png', 't_fix_bad.png'] as $f) @unlink("$dir/$f");
+$pcS = file_get_contents(__DIR__ . '/../products_check.php');
+t_ok('the page needs the right to edit items, and changes nothing itself', strpos($pcS, "require_perm('items.edit');") !== false && !preg_match('/\bq\(|UPDATE|INSERT|DELETE/', $pcS));

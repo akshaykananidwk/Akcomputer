@@ -19,6 +19,12 @@ t_eq('a website item is an active one-time product', $pr['billing'] . '/' . $pr[
 t_ok('its picture and page are full addresses', strpos($pr['url'], 'product.php?id=7') !== false && strpos($pr['image'] ?? 'https://', 'http') === 0);
 t_eq('no HTML in the description', $pr['description'], 'Wireless', 0);
 t_eq('an item taken off the website is inactive', ak_earn_item_product(['id' => 7, 'name' => 'M', 'selling_price' => 1, 'is_active' => 1, 'show_on_website' => 0])['status'], 'inactive', 0);
+$pi = ['id' => 7, 'name' => 'M', 'selling_price' => 450, 'is_active' => 1, 'show_on_website' => 1, 'item_type' => 'product'];
+$sk = fn($q) => array_intersect_key(ak_earn_item_product($pi, $q), ['stock' => 1, 'in_stock' => 1, 'availability' => 1]);
+t_eq('stock goes with the product: 12 on the shelf, none, and a minus figure', [$sk(12), $sk(0), $sk(-3)], [['stock' => 12.0, 'in_stock' => true, 'availability' => 'in_stock'], ['stock' => 0, 'in_stock' => false, 'availability' => 'out_of_stock'], ['stock' => 0, 'in_stock' => false, 'availability' => 'out_of_stock']]);
+t_eq('a price of 0 and a service charge are not sent', [ak_earn_sellable($pi), ak_earn_sellable(['selling_price' => 0] + $pi), ak_earn_sellable(['selling_price' => '0.00'] + $pi), ak_earn_sellable(['item_type' => 'service'] + $pi)], [true, false, false, false]);
+$akS = file_get_contents(__DIR__ . '/../includes/ak_earn.php');
+t_ok('both ways of sending ask first: one item after a save, and the whole list', substr_count($akS, 'ak_earn_sellable($it)') === 2 && strpos($akS, 'web_stock_map()') !== false);
 t_eq('a yearly plan has its own code', ak_earn_plan_code(['code' => 'Pro', 'id' => 3], 12), 'plan-pro-yearly', 0);
 
 t_group('AK Earn: only this shop\'s own business, never another shop\'s');

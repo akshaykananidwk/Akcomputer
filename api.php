@@ -115,6 +115,7 @@ if ($r === 'findshop' && $method === 'GET') {
 // already shows. There is no new information here, only a second way in.
 // ---------------------------------------------------------------------------
 if (in_array($r, ['catalog', 'wlogin', 'worder'], true)) {
+    require_once __DIR__ . '/includes/store_order.php';
     // One bucket for all three was wrong: browsing is cheap and frequent,
     // ordering is rare and writes, and several customers on one shop WiFi
     // share an address. So each door gets its own limit.
@@ -154,6 +155,7 @@ if (in_array($r, ['catalog', 'wlogin', 'worder'], true)) {
         api_json(['shop' => setting('app_name', 'AK Computer'),
                   'dealer' => $acct ? ['name' => $acct['name'], 'discount_pct' => $pct] : null,
                   'whatsapp' => setting('shop_whatsapp', setting('shop_mobile', '')),
+                  'delivery' => store_ship_india() ? ['charge' => store_ship_charge(), 'free_pins' => store_free_pins()] : null,   // to show it in the cart; worder works it out again
                   'items' => $rows, 'server_time' => date('c')]);
     }
 
@@ -194,40 +196,52 @@ if (in_array($r, ['catalog', 'wlogin', 'worder'], true)) {
         $cuuid = trim((string)($b['client_uuid'] ?? ''));
         if ($cuuid !== '') {
             if (!preg_match('/^[0-9a-f-]{16,36}$/i', $cuuid)) api_json(['error' => 'bad client_uuid'], 422);
-            $dupe = row('SELECT id, order_no FROM web_orders WHERE client_uuid = ?', [$cuuid]);
-            if ($dupe) api_json(['id' => (int)$dupe['id'], 'order_no' => $dupe['order_no'], 'duplicate' => true], 200);
+            $dupe = row('SELECT * FROM web_orders WHERE client_uuid = ?', [$cuuid]);
+            if ($dupe) api_json(['id' => (int)$dupe['id'], 'order_no' => $dupe['order_no'], 'total' => (float)$dupe['total'], 'ship_charge' => (float)($dupe['ship_charge'] ?? 0), 'duplicate' => true], 200);
         }
         // every line priced HERE, from the item master. A price posted by a
         // phone is a price a customer can edit.
-        $clean = []; $total = 0;
+        $clean = []; $goods = 0; $itemsTxt = '';
         foreach ($cart as $line) {
             $it = row('SELECT id, name, selling_price FROM items WHERE id = ? AND is_active = 1 AND show_on_website = 1',
                       [(int)($line['item_id'] ?? 0)]);
             if (!$it) continue;
             $qty = max(1, (int)($line['qty'] ?? 1));
             $unit = round(dealer_price($it['selling_price'], $pct), 2);
-            $clean[] = ['id' => (int)$it['id'], 'name' => $it['name'], 'qty' => $qty, 'price' => $unit];
-            $total += $unit * $qty;
+            $clean[] = ['id' => (int)$it['id'], 'name' => $it['name'], 'qty' => $qty, 'price' => $unit, 'total' => round($unit * $qty, 2)];
+            $goods += $unit * $qty;
+            $itemsTxt .= '- ' . $it['name'] . ' x' . $qty . ' = ₹' . money($unit * $qty) . "\n";
         }
         if (!$clean) api_json(['error' => 'Nothing in the cart is available any more'], 422);
+        // the same delivery charge as the website, from the PIN code
+        [$fulfil, $pin] = store_app_delivery($b);
+        [$ship, $total] = store_order_money($goods, $fulfil, $pin);
+        $addr = trim((string)($b['address'] ?? ''));
+        if ($pin !== '' && strpos(preg_replace('/\s/', '', $addr), $pin) === false) $addr = mb_substr($addr, 0, 246) . ", $pin";
+        $addr = $fulfil === 'Shop pickup' && $addr === '' ? 'Shop pickup' : mb_substr($addr, 0, 255);
+        $deliv = ['ship_charge' => $ship, 'pincode' => store_ship_india() ? $pin : ''];
+        [$sl, $sa] = store_ship_line($deliv);
+        if ($sl !== '') $itemsTxt .= "$sl = $sa\n";
+        $notes = mb_substr(implode(' · ', array_filter(['Mobile app', $fulfil, $ship > 0 && $pin === '' ? 'no PIN code given - confirm the courier charge' : '', trim((string)($b['notes'] ?? ''))])), 0, 255);
         q('INSERT INTO web_orders (customer_name, mobile, address, notes, items_json, total, web_account_id, client_uuid)
            VALUES (?,?,?,?,?,?,?,?)',
-          [$name, $mobile, (string)($b['address'] ?? ''), trim((string)($b['notes'] ?? '')),
+          [$name, $mobile, $addr, $notes,
            json_encode($clean, JSON_UNESCAPED_UNICODE), $total, $acct ? (int)$acct['id'] : null,
            $cuuid !== '' ? $cuuid : null]);
         $oid = insert_id();
         $ono = doc_no('WEB', $oid);
         q('UPDATE web_orders SET order_no = ? WHERE id = ?', [$ono, $oid]);
+        store_order_extra($oid, $deliv);
         ak_earn_order_created($oid);   // AK Earn: order placed, not paid yet
         $waShop = setting('shop_whatsapp', setting('shop_mobile', ''));
         if ($waShop) {
             send_whatsapp($waShop, wa_template('weborder', [
                 'order_no' => $ono, 'customer' => $name, 'mobile' => $mobile,
-                'total' => money($total), 'link' => base_url('web_orders.php'),
+                'address' => $addr . " ($notes)", 'items' => trim($itemsTxt), 'total' => money($total), 'link' => base_url('web_orders.php'),
             ]));
         }
         log_activity('app_web_order', $ono . ' from ' . $name);
-        api_json(['id' => $oid, 'order_no' => $ono, 'total' => round($total, 2)], 201);
+        api_json(['id' => $oid, 'order_no' => $ono, 'total' => round($total, 2), 'ship_charge' => $ship], 201);
     }
     api_json(['error' => 'Unsupported method'], 405);
 }

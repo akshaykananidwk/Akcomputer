@@ -50,6 +50,18 @@ var Shop = {
     return t;
   },
 
+  // how the order goes out, kept while the cart is open
+  pickup: false, pin: '', delivery: null,
+
+  /** The delivery charge: null = pickup, or the shop does not courier; 0 =
+   *  free for this PIN code. Only for the screen - the shop's server works
+   *  it out again from the same rule and its figure is the order's. */
+  ship: function () {
+    var d = this.delivery;
+    if (!d || this.pickup) return null;
+    return (d.free_pins || []).indexOf(this.pin) > -1 ? 0 : d.charge;
+  },
+
   /** Refresh the catalogue. Never blocks a screen: what is already on the
    *  phone is drawn first and this quietly replaces it when it arrives. */
   pull: function () {
@@ -63,6 +75,7 @@ var Shop = {
         DB.setMeta('shop', res.data.shop || 'AK Computer'),
         DB.setMeta('dealer', res.data.dealer || null),
         DB.setMeta('shop_wa', res.data.whatsapp || ''),
+        DB.setMeta('delivery', res.data.delivery || null),
         DB.setMeta('catalog_at', new Date().toISOString())
       ]).then(function () { return res.data.items.length; });
     });
@@ -166,7 +179,8 @@ var Shop = {
       this.bar();
       return;
     }
-    DB.meta('dealer', null).then(function (dealer) {
+    Promise.all([DB.meta('dealer', null), DB.meta('delivery', null)]).then(function (a) {
+      var dealer = a[0]; self.delivery = a[1];
       App.el('main').innerHTML =
         '<div class="card"><ul class="list">' + keys.map(function (k) {
           var c = self.cart[k];
@@ -179,11 +193,14 @@ var Shop = {
             '<div class="right"><strong>₹' + App.money(c.qty * c.price) + '</strong>' +
             '<br><button class="x" data-del="' + k + '">✕</button></div></li>';
         }).join('') + '</ul>' +
-        '<div class="tot grand"><span>Total</span><span>₹' + App.money(self.total()) + '</span></div></div>' +
+        '<div id="ct_tot"></div></div>' +
         '<div class="card"><h3>Where to send it</h3>' +
+        '<div class="chips"><button class="chip" id="ct_del">Home delivery</button><button class="chip" id="ct_pick">Pick up at the shop</button></div>' +
         '<label>Your name *</label><input type="text" id="ct_name" value="' + App.esc(dealer ? dealer.name : '') + '">' +
         '<label>Mobile number *</label><input type="tel" id="ct_mob" inputmode="tel">' +
-        '<label>Address</label><textarea id="ct_addr" rows="2"></textarea>' +
+        '<div id="ct_where"><label>Address *</label><textarea id="ct_addr" rows="2"></textarea>' +
+        '<label>PIN code *</label><input type="tel" id="ct_pin" inputmode="numeric" maxlength="6" value="' + App.esc(self.pin) + '">' +
+        '<div class="muted" id="ct_rule"></div></div>' +
         '<label>Anything else?</label><input type="text" id="ct_note">' +
         '<div class="err" id="ct_err"></div>' +
         '<button class="btn ok" id="ct_go">Place order</button></div>';
@@ -203,6 +220,19 @@ var Shop = {
       });
       DB.meta('last_mobile', '').then(function (m) { if (m) App.el('ct_mob').value = m; });
       App.el('ct_go').addEventListener('click', function () { self.placeOrder(); });
+      var d = self.delivery, paint = function () {
+        var s = self.ship();
+        App.el('ct_del').classList.toggle('on', !self.pickup); App.el('ct_pick').classList.toggle('on', self.pickup);
+        App.el('ct_where').hidden = self.pickup;
+        App.el('ct_tot').innerHTML = (s === null ? '' : '<div class="tot"><span>Products</span><span>₹' + App.money(self.total()) + '</span></div>' +
+          '<div class="tot"><span>' + (s ? 'Courier charge' : 'Delivery') + '</span><span>' + (s ? '₹' + App.money(s) : 'Free') + '</span></div>') +
+          '<div class="tot grand"><span>Total</span><span>₹' + App.money(self.total() + (s || 0)) + '</span></div>';
+      };
+      App.el('ct_rule').textContent = d && d.charge > 0 ? 'Courier charge ₹' + App.money(d.charge) + ' per order' + (d.free_pins.length ? ', free for PIN ' + d.free_pins.join(', ') : '') + '.' : '';
+      App.el('ct_del').addEventListener('click', function () { self.pickup = false; paint(); });
+      App.el('ct_pick').addEventListener('click', function () { self.pickup = true; paint(); });
+      App.el('ct_pin').addEventListener('input', function () { self.pin = this.value.replace(/\D/g, ''); paint(); });
+      paint();
       self.bar();
     });
   },
@@ -218,17 +248,20 @@ var Shop = {
     if (!name) { err.textContent = 'Please enter your name'; App.el('ct_name').focus(); return; }
     if (mob.length < 10) { err.textContent = 'Please enter a 10-digit mobile number'; App.el('ct_mob').focus(); return; }
     if (!Object.keys(this.cart).length) { err.textContent = 'Your cart is empty'; return; }
+    var addr = this.pickup ? '' : App.el('ct_addr').value.trim(), pin = this.pickup ? '' : this.pin;
+    if (!this.pickup && !addr) { err.textContent = 'Please enter the address, or choose to pick it up at the shop'; App.el('ct_addr').focus(); return; }
+    if (!this.pickup && !/^[1-9]\d{5}$/.test(pin)) { err.textContent = 'Please enter the 6-digit PIN code of the address'; App.el('ct_pin').focus(); return; }
 
     var uuid = newUuid();
     var body = {
       client_uuid: uuid, name: name, mobile: mob,
-      address: App.el('ct_addr').value.trim(), notes: App.el('ct_note').value.trim(),
+      address: addr, pincode: pin, fulfil: this.pickup ? 'Shop pickup' : 'Home delivery', notes: App.el('ct_note').value.trim(),
       items: Object.keys(this.cart).map(function (k) {
         return { item_id: self.cart[k].item_id, qty: self.cart[k].qty };
       })
     };
     var order = { uuid: uuid, kind: 'order', date: App.today(), created_at: new Date().toISOString(),
-                  name: name, mobile: mob, total: this.total(),
+                  name: name, mobile: mob, ship: this.ship(), total: this.total() + (this.ship() || 0),
                   lines: Object.keys(this.cart).map(function (k) { return self.cart[k]; }), synced: false };
 
     // saved on the phone first, sent afterwards - exactly like a bill
@@ -255,6 +288,7 @@ var Shop = {
       App.el('main').innerHTML =
         '<div class="card center"><div style="font-size:42px">✅</div>' +
         '<div class="big">₹' + App.money(o.total) + '</div>' +
+        (o.ship ? '<div class="muted">with ₹' + App.money(o.ship) + ' courier charge</div>' : '') +
         '<div class="muted">' + App.esc(o.name) + ' · ' + App.esc(o.mobile) + '</div>' +
         '<div class="muted" style="margin-top:8px">' +
         (o.order_no ? 'Order ' + App.esc(o.order_no) + '<br>The shop has it and will call you.'

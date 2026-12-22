@@ -3,6 +3,7 @@
 require_once __DIR__ . '/includes/init.php';
 require_perm('weborders.view');
 require_once __DIR__ . '/includes/store_order.php';
+require_once __DIR__ . '/includes/store_track.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'status') {
     require_perm('weborders.edit');
@@ -34,6 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'status') {
 
 $orders = all('SELECT wo.*, wa.name dealer_name, wa.discount_pct dealer_pct FROM web_orders wo
                LEFT JOIN web_accounts wa ON wa.id = wo.web_account_id ORDER BY wo.id DESC LIMIT 200');
+$billed = store_order_bills();
 $page_title = 'Website Orders';
 include __DIR__ . '/includes/header.php';
 ?>
@@ -46,12 +48,15 @@ include __DIR__ . '/includes/header.php';
     <?php if (!empty($o['dealer_name'])): ?><span class="badge badge-ok" title="Ordered while logged in as a dealer — prices already include their discount">👷 Dealer: <?= e($o['dealer_name']) ?> (<?= 0 + $o['dealer_pct'] ?>%)</span><?php endif; ?>
     <a class="btn btn-sm btn-wa" href="https://wa.me/<?= e(wa_normalize_number($o['mobile'])) ?>" target="_blank" rel="noopener">📲 WhatsApp</a><br>
   <?= $o['address'] ? '📍 ' . e($o['address']) . '<br>' : '' ?>
-  <?= $o['notes'] ? '📝 ' . e($o['notes']) : '' ?></p>
+  <?= $o['notes'] ? '📝 ' . e($o['notes']) : '' ?>
+  <?php $src = array_filter(array_intersect_key($o, STORE_SRC)); $camp = array_intersect_key($src, ['utm_source' => 1, 'utm_medium' => 1, 'utm_campaign' => 1]);
+  if ($src): ?><br>📣 Came by: <strong><?= e($camp ? implode(' · ', $camp) : (isset($src['gclid']) ? 'a Google ad' : 'a Facebook / Instagram link')) ?></strong><?php
+    foreach (['gclid', 'fbclid'] as $k) if (isset($src[$k])): ?><br><span class="muted" style="font-size:12px;word-break:break-all"><?= $k ?>: <?= e($src[$k]) ?></span><?php endif; endif; ?></p>
   <table class="table-sm mt">
     <?php foreach ($oi as $it): ?>
-    <tr><td><?= e($it['name']) ?></td><td class="num"><?= (int)$it['qty'] ?> × <?= money($it['price']) ?></td><td class="num">₹<?= money($it['total']) ?></td></tr>
+    <tr><td><?= e($it['name']) ?></td><td class="num"><?= (int)$it['qty'] ?> × <?= money($it['price']) ?></td><td class="num">₹<?= money($it['total'] ?? $it['qty'] * $it['price']) ?></td></tr>
     <?php endforeach; ?>
-    <?php if ((float)($o['ship_charge'] ?? 0) > 0): ?><tr><td>🚚 Courier charge</td><td></td><td class="num">₹<?= money($o['ship_charge']) ?></td></tr><?php endif; ?>
+    <?php [$sl, $sa] = store_ship_line($o); if ($sl !== ''): ?><tr><td>🚚 <?= e($sl) ?></td><td></td><td class="num"><?= e($sa) ?></td></tr><?php endif; ?>
     <tr><td><strong>Total</strong></td><td></td><td class="num"><strong>₹<?= money($o['total']) ?></strong></td></tr>
   </table>
   <?php [$pk, $pt] = store_order_paid_line($o); if ($pk): ?><p class="mt"><span class="badge <?= $pk === 'ok' ? 'badge-ok' : 'badge-warn' ?>">💳 <?= e($pt) ?></span><?= $pk === 'ok' ? ' <span class="muted" style="font-size:12px">Razorpay ' . e($o['rzp_payment_id']) . '</span>' : '' ?></p><?php endif; ?>
@@ -65,7 +70,8 @@ include __DIR__ . '/includes/header.php';
       <?php endforeach; ?>
     </select></div>
     <button class="btn btn-sm" type="submit">Update</button>
-    <?php if (can('sales.add')): ?><a class="btn btn-sm btn-success" href="sales.php?action=new">→ Create Bill</a><?php endif; ?>
+    <?php if ($bl = $billed[$o['order_no']] ?? null): ?><a class="btn btn-sm btn-outline" href="sale_view.php?id=<?= (int)$bl['id'] ?>">🧾 Bill <?= e($bl['invoice_no']) ?></a>
+    <?php elseif (can('sales.add')): ?><a class="btn btn-sm btn-success" href="sales.php?action=new&amp;web_order=<?= (int)$o['id'] ?>">→ Create Bill</a><?php endif; ?>
   </form>
   <?php endif; ?>
 </div>
