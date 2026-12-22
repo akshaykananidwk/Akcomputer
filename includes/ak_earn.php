@@ -188,11 +188,8 @@ function ak_earn_order_status($webOrderId, $old, $new) {
     }, 'order_' . $new);
 }
 
-/** Can a partner sell it? Not a service charge, and it has a price. */
-function ak_earn_sellable(array $it) { return ($it['item_type'] ?? '') !== 'service' && round((float)$it['selling_price'], 2) > 0; }
-
-/** One website item as an AK Earn product, with what is on the shelf ($qty, all places together - the number the website shows). */
-function ak_earn_item_product(array $it, $qty = 0) {
+/** One website item as an AK Earn product. */
+function ak_earn_item_product(array $it) {
     $img = (string)($it['photo'] ?? '');
     if ($img !== '' && !preg_match('~^https?://~', $img)) $img = base_url(ltrim($img, '/'));
     $p = [
@@ -204,9 +201,6 @@ function ak_earn_item_product(array $it, $qty = 0) {
         'description' => mb_substr(trim(strip_tags((string)($it['description'] ?? ''))), 0, 1000),
         'url' => base_url('product.php?id=' . (int)$it['id']),
         'status' => ((int)$it['is_active'] && (int)$it['show_on_website']) ? 'active' : 'inactive',
-        'stock' => max(0, round((float)$qty, 2)),
-        'in_stock' => $qty > 0,
-        'availability' => $qty > 0 ? 'in_stock' : 'out_of_stock',
     ];
     if (preg_match('~^https://~', $img)) $p['image'] = $img;
     return $p;
@@ -218,8 +212,8 @@ function ak_earn_item_product(array $it, $qty = 0) {
 function ak_earn_sync_item($itemId, $force = false) {
     ak_earn(function () use ($itemId, $force) {
         $it = row('SELECT * FROM items WHERE id = ?', [(int)$itemId]);
-        if ($it && ((!(int)$it['show_on_website'] && !$force) || !ak_earn_sellable($it))) return null;   // one that lost its price goes off with the daily full list
-        $p = $it ? ak_earn_item_product($it, (float)val('SELECT SUM(qty) FROM stock WHERE item_id = ?', [$it['id']]))
+        if ($it && !(int)$it['show_on_website'] && !$force) return null;
+        $p = $it ? ak_earn_item_product($it)
                  : ['code' => ak_earn_item_code($itemId), 'name' => 'Item ' . (int)$itemId, 'price' => 0, 'billing' => 'one_time', 'status' => 'inactive'];
         return ak_sync_products([$p], false);   // just this one - everything else stays as it is
     }, 'product_sync');
@@ -231,9 +225,7 @@ function ak_earn_sync_all() {
     if (!ak_earn_boot()) return ['status' => 'error', 'message' => 'AK Earn is not set up'];
     $products = [];
     if (ak_earn_own_site()) {
-        $stock = web_stock_map();
-        foreach (all('SELECT * FROM items WHERE is_active = 1 AND show_on_website = 1 ORDER BY id') as $it)
-            if (ak_earn_sellable($it)) $products[] = ak_earn_item_product($it, $stock[(int)$it['id']] ?? 0);
+        foreach (all('SELECT * FROM items WHERE is_active = 1 AND show_on_website = 1 ORDER BY id') as $it) $products[] = ak_earn_item_product($it);
     }
     $products = array_merge($products, ak_earn_plan_products());
     // A FULL list switches off, in AK Earn, every product it does not
