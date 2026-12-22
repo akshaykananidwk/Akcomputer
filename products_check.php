@@ -10,7 +10,7 @@ $items = all("SELECT i.id, i.name, i.photo, i.barcode, i.selling_price, c.name c
               WHERE i.is_active = 1 AND i.show_on_website = 1 AND i.item_type <> 'service' ORDER BY i.name");
 $faults = product_faults($items);
 $tabs = ['photo' => ['📷 Photo', 'Google wants at least 500 × 500 pixels (from 31 January 2027). Put a bigger, clear photo; do not stretch the small one.'],
-         'price' => ['💰 Price 0', 'These show no price on the website and are not sent to Google. Write the Selling Price (Retail).'],
+         'price' => ['💰 Price 0', 'These show no price on the website and are not sent to Google or AK Earn. Write the Selling Price (Retail).'],
          'barcode' => ['🏷️ Barcode', 'Type or scan only the number printed under the bars on the product box (8, 12, 13 or 14 digits). No number on the box? Leave it empty — never make one up: Google rejects a product with a wrong number. A code the shop made for its own labels (like AK000123) keeps working in billing; it is only not sent to Google.']];
 $v = isset($tabs[get('v')]) ? get('v') : 'photo';
 $page_title = 'Products to Fix';
