@@ -53,6 +53,7 @@ if ($part === 'main') {
     foreach (seo_services() as $slug => $sv) sm_url(seo_service_url($slug), 'monthly', '0.8');
     sm_url(base_url('privacy.php'), 'monthly', '0.3');
     sm_url(base_url('terms.php'), 'monthly', '0.3');
+    sm_url(base_url('shipping_policy.php'), 'monthly', '0.3');
     sm_url(base_url('referral.php'), 'monthly', '0.3');
 }
 

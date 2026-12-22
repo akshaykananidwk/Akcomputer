@@ -293,7 +293,7 @@ if ($faqLines !== '') {
     $city = shop_city() ?: 'our town';
     $faqs = [['How do I order?', 'Tap the cart button on a product, open the cart and enter your name and mobile. The order reaches us at once and we confirm it on WhatsApp or a call.'],
              ['Can I order on WhatsApp?', 'Yes. In the cart, press "Order on WhatsApp" — the products, quantity and total are written for you.'],
-             ["Do you deliver in $city?", "Yes, in $city and nearby. You can also pick the order up at the shop."],
+             store_ship_india() ? ['Do you deliver all over India?', 'Yes. ' . store_delivery_line($city)] : ["Do you deliver in $city?", "Yes, in $city and nearby. You can also pick the order up at the shop."],
              ['Can I order a product that is out of stock?', 'Yes. Order it anyway or ask on WhatsApp — we get it for you and tell you the date.'],
              ['Is there a warranty?', 'Products come with the company warranty; the warranty period is shown on each product.'],
              ['Can I get a quotation?', 'Yes — for bulk, business or a complete CCTV / networking job, WhatsApp us your list and we send a quotation.']];

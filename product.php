@@ -198,7 +198,7 @@ $kwShow = array_slice(array_filter(array_map('trim', explode(',', (string)($it['
     <?php if ($kwShow): ?><div class="panel"><h2 style="font-size:16px;margin-bottom:8px">Related searches</h2>
       <div class="chips" style="flex-wrap:wrap"><?php foreach ($kwShow as $k): ?><a class="chip" href="<?= e(base_url('catalog.php?view=all&q=' . rawurlencode($k))) ?>"><?= e($k) ?></a><?php endforeach; ?></div></div><?php endif; ?>
     <details class="panel faq" style="padding:0 16px"><summary>Delivery, returns &amp; warranty</summary>
-      <p>We deliver in <?= e($city) ?> and nearby, or keep it ready for pickup at the shop. Every order is confirmed on WhatsApp or a call first.<?= (int)$it['warranty_months'] > 0 ? ' Warranty: ' . (int)$it['warranty_months'] . ' months as per the company.' : '' ?> For a return or a warranty claim, bring the product with its bill.</p></details>
+      <p><?= e(store_delivery_line($city)) ?> Every order is confirmed on WhatsApp or a call first.<?= (int)$it['warranty_months'] > 0 ? ' Warranty: ' . (int)$it['warranty_months'] . ' months as per the company.' : '' ?><?= store_return_days() > 0 ? ' Returns are accepted within ' . store_return_days() . ' days of delivery — see <a href="' . e(base_url('shipping_policy.php')) . '">Shipping &amp; Returns</a>.' : ' For a return or a warranty claim, bring the product with its bill.' ?></p></details>
   </div>
 </div>
 

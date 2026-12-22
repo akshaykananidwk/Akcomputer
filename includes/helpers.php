@@ -179,6 +179,18 @@ function shop_city() {
     }
     return $c;
 }
+/** Courier delivery to all of India (Settings → Online Store): on/off, the charge per order, the return days. */
+function store_ship_india() { return setting('store_ship_india', '0') === '1'; }
+function store_ship_charge() { return max(0, round((float)setting('store_ship_charge', '0'), 2)); }
+function store_return_days() { return max(0, min(90, (int)setting('store_return_days', '0'))); }
+/** One sentence on where the shop delivers, for the product page, the FAQ and the policy page. */
+function store_delivery_line($city = null) {
+    $city = $city ?: (shop_city() ?: 'our town');
+    if (!store_ship_india()) return "We deliver in $city and nearby, or keep it ready for pickup at the shop.";
+    $ch = store_ship_charge();
+    return 'We deliver all over India by courier (' . ($ch > 0 ? 'courier charge Rs ' . money($ch) . ' per order' : 'free delivery')
+         . "), deliver locally in $city, or keep it ready for pickup at the shop.";
+}
 /** "Dwarka, Gujarat" - the town and state, for pages and messages. */
 function shop_place() {
     $state = trim((string)setting('shop_state', function_exists('tenant_active') && tenant_active() ? '' : 'Gujarat'));

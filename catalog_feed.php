@@ -41,6 +41,7 @@ if (get('format') === 'google') {
            . (trim((string)$it['brand']) !== '' ? '<g:brand>' . $x($it['brand']) . '</g:brand>' : '')
            . (trim((string)$it['model']) !== '' ? '<g:mpn>' . $x($it['model']) . '</g:mpn>' : '<g:identifier_exists>no</g:identifier_exists>')
            . ($cat !== '' ? '<g:product_type>' . $x((isset($parents[$cat]) ? $parents[$cat] . ' > ' : '') . $cat) . '</g:product_type>' : '')
+           . (store_ship_india() ? '<g:shipping><g:country>IN</g:country><g:service>Courier</g:service><g:price>' . number_format(store_ship_charge(), 2, '.', '') . ' INR</g:price></g:shipping>' : '')
            . '</item>' . "\n";
     }
     echo '</channel></rss>';

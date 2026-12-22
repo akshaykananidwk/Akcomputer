@@ -543,7 +543,7 @@ function store_footer() {
     <div><h3>Help</h3>
       <a href="<?= e(base_url('catalog.php?dregister=1')) ?>">Dealer Registration</a><a href="<?= e(base_url('referral.php')) ?>">Refer &amp; Earn</a>
       <a href="<?= e(base_url('blog')) ?>">Buying Guides &amp; Blog</a>
-      <a href="<?= e(base_url('privacy.php')) ?>">Privacy Policy</a><a href="<?= e(base_url('terms.php')) ?>">Terms &amp; Conditions</a>
+      <a href="<?= e(base_url('privacy.php')) ?>">Privacy Policy</a><a href="<?= e(base_url('terms.php')) ?>">Terms &amp; Conditions</a><a href="<?= e(base_url('shipping_policy.php')) ?>">Shipping &amp; Returns</a>
       <?php if (!current_user()): ?><a href="<?= e(base_url('catalog.php?view=account&tab=staff')) ?>">Staff Login</a><?php endif; ?></div>
   </div>
   <details style="margin-top:14px"><summary>All brands &amp; categories</summary>

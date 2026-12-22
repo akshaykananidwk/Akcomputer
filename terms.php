@@ -11,7 +11,7 @@ $page = [
     ['Products & Pricing',
      'All prices shown on the website are in Indian Rupees and include our standard billing terms. Prices can change without notice; the price confirmed on your invoice/estimate at the time of order is final. Product photos are indicative - actual packaging may differ.'],
     ['Orders & Delivery',
-     'Website orders are confirmed by our team on WhatsApp/phone before dispatch. Items shown "on order" are procured after confirmation. Delivery timelines communicated are estimates; local delivery in and around Dwarka is arranged mutually.'],
+     'Website orders are confirmed by our team on WhatsApp/phone before dispatch. Items shown "on order" are procured after confirmation. Delivery timelines communicated are estimates; local delivery in and around Dwarka is arranged mutually.' . (store_ship_india() ? ' Orders from the rest of India are sent by courier — see our Shipping & Returns page.' : '')],
     ['Payments',
      'We accept cash, UPI, bank transfer and payment links. For credit sales, the credit period agreed on the invoice applies; overdue amounts may pause further credit. Online payments are processed by our payment gateway partner - we never store your card/UPI credentials.'],
     ['Warranty & Service',
