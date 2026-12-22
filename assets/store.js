@@ -16,6 +16,19 @@
   var ico = function (n, c) { return '<svg class="' + (c || 'ico') + '" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; };
   function toast(msg) { var t = $('[data-toast]'); if (!t) return; t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 1800); }
 
+  // ---------- what happened, for the reports (sent at the end of this file, only after "Accept") ----------
+  A.q = (A.ev || []).slice();
+  try { var ps = sessionStorage.getItem('akcSearch'); if (ps) { sessionStorage.removeItem('akcSearch'); A.q.unshift(JSON.parse(ps)); } } catch (e) {}
+  function track(name, items, once, more) {   // items: [{id, n, p, q}]
+    var v = 0; items.forEach(function (i) { v += i.p * i.q; });
+    var ev = { e: name, v: Math.round(v * 100) / 100, i: items, once: once || '' };
+    for (var k in more || {}) ev[k] = more[k];
+    A.q.push(ev); if (A.flush) A.flush();
+  }
+  function trackItem(id, it, q) { return { id: 'AK' + id, n: it.n, p: Number(it.p) || 0, q: q }; }
+  function cartItems() { return Object.keys(cart).map(function (id) { return trackItem(id, cart[id], cart[id].q); }); }
+  function cartKey() { return Object.keys(cart).map(function (id) { return id + 'x' + cart[id].q; }).join(','); }
+
   // ---------- cart ----------
   var cart = store.get('akcCart', {});
   function cartCount() { var n = 0; for (var k in cart) n += cart[k].q; return n; }
@@ -68,7 +81,8 @@
     var el = document.getElementById(id); if (!el) return;
     el.classList.add('open'); var bg = el.nextElementSibling; if (bg && bg.classList.contains('sheet-bg')) bg.classList.add('show');
     document.body.style.overflow = 'hidden';
-    if (id === 'cart') paintCart();
+    // the cart sheet is the checkout: opened with products in it = checkout started (the same cart counts once a visit)
+    if (id === 'cart') { paintCart(); if (cartCount()) track('begin_checkout', cartItems(), 'ck:' + cartKey()); }
   }
   function closeAll() {
     $$('.sheet.open, .drawer.open').forEach(function (s) { s.classList.remove('open'); });
@@ -79,10 +93,10 @@
 
   // ---------- one click handler for the whole page ----------
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-add],[data-q],[data-cq],[data-wish],[data-open],[data-close],[data-theme-toggle],[data-pin],[data-wa-order],[data-share],[data-buy]');
+    var t = e.target.closest('[data-add],[data-q],[data-cq],[data-wish],[data-open],[data-close],[data-theme-toggle],[data-pin],[data-wa-order],[data-wa-item],[data-share],[data-buy]');
     if (!t) return;
     var card = t.closest('[data-card]');
-    if (t.hasAttribute('data-add') && card) { setQty(card.dataset.id, (cart[card.dataset.id] ? cart[card.dataset.id].q : 0) + 1, cardInfo(card)); toast('Added to cart'); }
+    if (t.hasAttribute('data-add') && card) { setQty(card.dataset.id, (cart[card.dataset.id] ? cart[card.dataset.id].q : 0) + 1, cardInfo(card)); toast('Added to cart'); track('add_to_cart', [trackItem(card.dataset.id, cardInfo(card), 1)]); }
     else if (t.hasAttribute('data-q') && card) { setQty(card.dataset.id, (cart[card.dataset.id] ? cart[card.dataset.id].q : 0) + parseInt(t.dataset.q, 10)); }
     else if (t.hasAttribute('data-cq')) { var c = cart[t.dataset.cid]; if (c) setQty(t.dataset.cid, c.q + parseInt(t.dataset.cq, 10)); }
     else if (t.hasAttribute('data-wish')) { e.preventDefault(); toggleWish(t.dataset.wish); }
@@ -94,6 +108,7 @@
     }
     else if (t.hasAttribute('data-pin')) { pin(t); }
     else if (t.hasAttribute('data-wa-order')) { waOrder(); }
+    else if (t.hasAttribute('data-wa-item') && card) { track('generate_lead', [trackItem(card.dataset.id, cardInfo(card), 1)], 'wa:' + card.dataset.id); }
     else if (t.hasAttribute('data-share')) { share(t); }
     else if (t.hasAttribute('data-buy')) { buyNow(t); }
   });
@@ -104,12 +119,12 @@
   $$('[data-padd]').forEach(function (b) {
     b.addEventListener('click', function () {
       var c = b.closest('[data-card]'); var cur = cart[c.dataset.id] ? cart[c.dataset.id].q : 0;
-      setQty(c.dataset.id, cur + pq, cardInfo(c)); toast(pq + ' added to cart');
+      setQty(c.dataset.id, cur + pq, cardInfo(c)); toast(pq + ' added to cart'); track('add_to_cart', [trackItem(c.dataset.id, cardInfo(c), pq)]);
     });
   });
   function buyNow(t) {
     var c = t.closest('[data-card]'); if (!c) return;
-    if (!cart[c.dataset.id]) setQty(c.dataset.id, pq, cardInfo(c));
+    if (!cart[c.dataset.id]) { setQty(c.dataset.id, pq, cardInfo(c)); track('add_to_cart', [trackItem(c.dataset.id, cardInfo(c), pq)]); }
     open('cart');
   }
   function share(t) {
@@ -131,7 +146,7 @@
       var ad = form.querySelector('[name=address]'); if (ad) ad.required = !pick;
     };
     form.addEventListener('change', fulfil); fulfil();
-    form.addEventListener('submit', function () { paintCart(); store.set('akcCartSent', cart); });
+    form.addEventListener('submit', function () { paintCart(); store.set('akcCartSent', cart); form.querySelector('[name=ads_ok]').value = A.adsOk ? '1' : ''; });
   }
   function waOrder() {
     if (!A.wa || !form) return;
@@ -141,6 +156,7 @@
     var msg = 'Hello ' + A.app + '! I would like to order:\n\n' + lines.join('\n') + '\n\nTotal: ' + money(tot) +
       '\nName: ' + (f.get('customer_name') || '') + '\nMobile: ' + (f.get('mobile') || '') + '\n' + where + '\nPayment: ' + f.get('pay_method') + (f.get('order_notes') ? '\nNote: ' + f.get('order_notes') : '');
     window.open('https://wa.me/' + A.wa + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+    track('generate_lead', cartItems(), 'wa:' + cartKey());   // the products only - never the name, number or address in the message
   }
   if (document.body.dataset.ordered) { cart = {}; store.set('akcCart', {}); }
 
@@ -186,14 +202,19 @@
     return out.map(function (x) { return x[1]; });
   }
   $$('[data-suggest]').forEach(function (inp) {
-    var box = inp.closest('.srch').querySelector('[data-sugg]'), sel = -1;
+    var box = inp.closest('.srch').querySelector('[data-sugg]'), sel = -1, shown = [], asked = '';
+    function picked(a) {   // (a phone number or e-mail typed in the search box is never kept)
+      var p = a && a.dataset.x !== undefined ? shown[a.dataset.x] : null; if (!p || /@|(^|\D)[6-9]\d{4}[\s-]?\d{5}(\D|$)/.test(asked)) return;
+      try { sessionStorage.setItem('akcSearch', JSON.stringify({ e: 'search', v: 0, i: [trackItem(p.i, p, 1)], s: asked.slice(0, 80) })); } catch (e) {}
+    }
+    box.addEventListener('click', function (e) { picked(e.target.closest('a')); });
     function render() {
       var q = inp.value.trim();
       if (q.length < 2) { box.classList.remove('show'); return; }
       loadIdx(function () {
-        var m = matches(q), h = '';
-        m.slice(0, 7).forEach(function (p) {
-          h += '<a href="' + esc(p.u) + '" role="option">' + (p.f ? '<img class="th" src="' + esc(p.f) + '" alt="" loading="lazy">' : '<span class="th noimg">' + ico('box') + '</span>') +
+        var m = matches(q), h = ''; asked = q; shown = m.slice(0, 7);
+        shown.forEach(function (p, x) {
+          h += '<a href="' + esc(p.u) + '" role="option" data-x="' + x + '">' + (p.f ? '<img class="th" src="' + esc(p.f) + '" alt="" loading="lazy">' : '<span class="th noimg">' + ico('box') + '</span>') +
             '<span class="sn">' + esc(p.n) + '</span><span class="sp">' + money(p.p) + '</span></a>';
         });
         h += m.length ? '<a class="all" href="' + esc(A.base + '/catalog.php?view=all&q=' + encodeURIComponent(q)) + '">See all ' + m.length + ' results</a>'
@@ -206,7 +227,7 @@
     inp.addEventListener('keydown', function (e) {
       var opts = $$('a', box); if (!opts.length || !box.classList.contains('show')) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length; opts.forEach(function (o, i) { o.classList.toggle('on', i === sel); }); }
-      else if (e.key === 'Enter' && sel > -1) { e.preventDefault(); location.href = opts[sel].href; }
+      else if (e.key === 'Enter' && sel > -1) { e.preventDefault(); picked(opts[sel]); location.href = opts[sel].href; }
     });
     document.addEventListener('click', function (e) { if (!e.target.closest('.srch')) box.classList.remove('show'); });
   });
@@ -290,29 +311,81 @@ document.addEventListener('click', function (e) {
   });
   document.addEventListener('click', function (e) { if (e.target.closest('[data-wish]')) setTimeout(function () { sync('replace'); }, 50); });
 })();
-/* Cookie notice. The store needs only its own login/cart cookies; Google
-   Analytics (when the owner set a GA4 ID) loads ONLY after "Accept", and
-   "Reject" keeps it off. The choice is remembered on this device. */
+/* Cookie notice and conversion tracking. The store needs only its own login /
+   cart cookies. Google Analytics (g), Google Ads (a) and the Meta Pixel (m) -
+   each only when the owner saved its ID - load ONLY after "Accept"; "Reject"
+   keeps them off. The choice is remembered on this device with the ones it was
+   given for ("y:gam"; a plain "yes" is the older Analytics-only one), so a
+   visitor is asked again when the shop starts using another one.
+   Events wait in A.q until the choice; without "Accept" they go nowhere. */
 (function () {
-  var A = window.AKC || {}, k = 'akcConsent', v = null;
+  var A = window.AKC || {}, k = 'akcConsent', v = null, on = {};
+  var need = (A.ga ? 'g' : '') + (A.aw ? 'a' : '') + (A.px ? 'm' : '');
+  var META = { view_item: 'ViewContent', add_to_cart: 'AddToCart', begin_checkout: 'InitiateCheckout', purchase: 'Purchase', generate_lead: 'Contact', search: 'Search' };
   try { v = localStorage.getItem(k); } catch (e) {}
-  function ga() {
-    if (!A.ga || window.gtag) return;
-    var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(A.ga); document.head.appendChild(s);
-    window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); };
-    gtag('js', new Date()); gtag('config', A.ga, { anonymize_ip: true });
+  function script(src) { var s = document.createElement('script'); s.async = true; s.src = src; document.head.appendChild(s); }
+  function first(ev) {   // an order counts once on this device; a checkout or WhatsApp order with the same products once a visit
+    if (!ev.id && !ev.once) return true;
+    try {
+      var box = ev.id ? localStorage : sessionStorage, key = ev.id ? 'akcSent' : 'akcOnce', tag = ev.e + ':' + (ev.id || ev.once), l = JSON.parse(box.getItem(key) || '[]');
+      if (l.indexOf(tag) > -1) return false;
+      l.push(tag); box.setItem(key, JSON.stringify(l.slice(-50)));
+    } catch (e) {}
+    return true;
   }
-  if (v === 'yes') return ga();
-  if (v === 'no' || (v === 'ok' && !A.ga)) return;
+  function send(ev) {
+    if (!first(ev)) return;
+    var it = ev.i || [], n = 0; it.forEach(function (i) { n += i.q; });
+    if (on.g) {
+      var g = { send_to: A.ga, currency: 'INR', value: ev.v, items: it.map(function (i) { var o = { item_id: i.id, item_name: i.n, price: i.p, quantity: i.q }; if (i.b) o.item_brand = i.b; if (i.c) o.item_category = i.c; return o; }) };
+      if (ev.no) g.transaction_id = ev.no;
+      if (ev.s) g.search_term = ev.s;
+      // gtag drops "items" from these two, so their products go as plain text ("AK12,AK15", GA4 keeps 100 letters)
+      if (ev.e === 'search' || ev.e === 'generate_lead') g.item_ids = it.slice(0, 12).map(function (i) { return i.id; }).join(',');
+      gtag('event', ev.e, g);
+    }
+    if (on.a && ev.e === 'purchase') gtag('event', 'conversion', { send_to: A.aw + '/' + A.al, value: ev.v, currency: 'INR', transaction_id: ev.no });
+    if (on.m) {
+      var m = { currency: 'INR', value: ev.v, content_type: 'product', content_ids: it.map(function (i) { return i.id; }), num_items: n,
+                contents: it.map(function (i) { return { id: i.id, quantity: i.q, item_price: i.p }; }) };
+      if (ev.s) m.search_string = ev.s;
+      if (ev.id) fbq('track', META[ev.e], m, { eventID: ev.id }); else fbq('track', META[ev.e], m);
+    }
+  }
+  function load(ok) {   // ok = the letters the visitor said yes to
+    A.adsOk = ok.indexOf('m') > -1;
+    if (A.priv) return;   // account pages (login, address, orders) carry no tracking
+    var want = function (x) { return need.indexOf(x) > -1 && ok.indexOf(x) > -1 && !on[x]; };
+    if ((want('g') || want('a')) && !window.gtag) {
+      window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); };
+      gtag('js', new Date());
+      script('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(want('g') ? A.ga : A.aw));
+    }
+    if (want('g')) { gtag('config', A.ga, { anonymize_ip: true }); on.g = 1; }
+    if (want('a')) { gtag('config', A.aw); on.a = 1; }
+    if (want('m')) {   // Meta's own loader; autoConfig off = it may not read buttons or forms by itself
+      var f = window.fbq = function () { f.callMethod ? f.callMethod.apply(f, arguments) : f.queue.push(arguments); };
+      window._fbq = f; f.push = f; f.loaded = true; f.version = '2.0'; f.queue = [];
+      script('https://connect.facebook.net/en_US/fbevents.js');
+      fbq('set', 'autoConfig', false, A.px); fbq('init', A.px); fbq('track', 'PageView'); on.m = 1;
+    }
+    if (!on.g && !on.a && !on.m) return;
+    A.flush = function () { var q = A.q || []; A.q = []; q.forEach(send); };
+    A.flush();
+  }
+  var got = v === 'yes' ? 'g' : (/^y:/.test(v || '') ? v.slice(2) : '');
+  if (got) load(got);
+  if (v === 'no' || (v && need.split('').every(function (x) { return got.indexOf(x) > -1; }))) return;
+  var what = [A.ga && 'Google Analytics', A.aw && 'Google Ads', A.px && 'Meta (Facebook / Instagram)'].filter(Boolean).join(', ');
   var b = document.createElement('div'); b.className = 'cookie'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Cookie notice');
-  b.innerHTML = '<p>' + (A.ga ? 'We use cookies to keep you logged in, remember your cart and, if you agree, to see how the website is used (Google Analytics).'
+  b.innerHTML = '<p>' + (need ? 'We use cookies to keep you logged in, remember your cart and, if you agree, to see how the website is used' + (A.aw || A.px ? ' and which ads bring orders' : '') + ' (' + what + ').'
     : 'We use only the cookies needed to keep you logged in and remember your cart.') + ' <a href="' + A.privacy + '">Privacy Policy</a></p>'
-    + '<div>' + (A.ga ? '<button class="btn ghost" type="button" data-c="no">Reject</button><button class="btn" type="button" data-c="yes">Accept</button>' : '<button class="btn" type="button" data-c="ok">OK</button>') + '</div>';
+    + '<div>' + (need ? '<button class="btn ghost" type="button" data-c="no">Reject</button><button class="btn" type="button" data-c="y:' + need + '">Accept</button>' : '<button class="btn" type="button" data-c="ok">OK</button>') + '</div>';
   document.body.appendChild(b);
   b.addEventListener('click', function (e) {
     var c = e.target.getAttribute('data-c'); if (!c) return;
     try { localStorage.setItem(k, c); } catch (e2) {}
-    b.remove(); if (c === 'yes') ga();
+    b.remove(); if (c.indexOf('y:') === 0) load(need);
   });
 })();
 

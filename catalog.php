@@ -41,7 +41,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'pin') {
 $app_name = setting('app_name', 'AK Computer');
 $waShop = wa_normalize_number(setting('wa_shop_number'));
 if (strlen($waShop) < 12) $waShop = '';
-$orderOk = false;
+$orderOk = false; $orderNew = false;
+// the page after an order is saved. It is opened by a redirect, so a reload shows it again and does not order again;
+// the order is reported (and the cart emptied) only the first time
+if (get('placed') !== '' && !empty($_SESSION['akc_placed'])) {
+    $orderOk = $_SESSION['akc_placed']['no']; $orderNew = !empty($_SESSION['akc_placed']['new']);
+    if ($orderNew) store_track_event('purchase', $_SESSION['akc_placed']['items'], $_SESSION['akc_placed']['total'], ['id' => store_track_order_key($_SESSION['akc_placed']['id']), 'no' => $orderOk]);
+    $_SESSION['akc_placed'] = ['no' => $orderOk];
+}
 
 // ---------- daily unique visitors (guests only, one row per person/day) ----------
 site_visit_track('catalog');
@@ -144,9 +151,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'order') {
         // re-price from DB (never trust browser prices)
         $itemsTxt = '';
         $total = 0;
-        $clean = [];
+        $clean = []; $tracked = [];
         foreach ($cart as $cid => $cqty) {
-            $it = row('SELECT id, name, selling_price FROM items WHERE id = ? AND is_active = 1 AND show_on_website = 1', [(int)$cid]);
+            $it = row('SELECT i.id, i.name, i.selling_price, i.brand, c.name cat_name FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE i.id = ? AND i.is_active = 1 AND i.show_on_website = 1', [(int)$cid]);
             $qty = min(999, max(1, (int)$cqty));
             if (!$it) continue;
             $unit = dealer_price($it['selling_price'], $waPct);
@@ -154,6 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'order') {
             $total += $line;
             $clean[] = ['id' => $it['id'], 'name' => $it['name'], 'qty' => $qty, 'price' => $unit, 'total' => $line];
             $itemsTxt .= '- ' . $it['name'] . ' x' . $qty . ' = ₹' . money($line) . "\n";
+            $tracked[] = store_track_item($it, $unit, $qty);
         }
         if ($clean) {
             $refCode = strtoupper(trim($_COOKIE['akc_ref'] ?? ''));
@@ -195,7 +203,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'order') {
                     'address' => $addr . ($notes !== '' ? ' (' . $notes . ')' : ''), 'items' => trim($itemsTxt), 'total' => money($total),
                 ]));
             }
-            $orderOk = doc_no('WEB', $oid);
+            // Meta hears of the order from the server too - only when the visitor accepted the ads cookies
+            if (post('ads_ok') === '1') store_capi_queue(store_capi_payload($oid, doc_no('WEB', $oid), $tracked, $total, $mobile, (string)($cust['email'] ?? ''), (string)($_SERVER['HTTP_USER_AGENT'] ?? '')));
+            $_SESSION['akc_placed'] = ['no' => doc_no('WEB', $oid), 'id' => $oid, 'items' => $tracked, 'total' => $total, 'new' => 1];
+            redirect('catalog.php?placed=1');
         }
     }
 }
@@ -366,13 +377,16 @@ if ($view === 'all') {
 } elseif ($view === 'cats') { $hdrMode = 'back'; $hdrTitle = 'All Categories'; $title = 'All Categories | ' . $c['app'] . ' ' . $city; $canon = base_url('catalog.php?view=cats'); }
 elseif ($view === 'wish') { $hdrMode = 'back'; $hdrTitle = 'Wishlist'; $title = 'My Wishlist | ' . $c['app']; $robots = 'noindex'; $canon = ''; }
 elseif ($view === 'account') { $hdrMode = 'back'; $hdrTitle = 'My Account'; $title = 'My Account | ' . $c['app']; $robots = 'noindex'; $canon = ''; }
+// tracking: the search and its first results (the same words count once a visit, however they are filtered); nothing at all on account pages, or when a phone number / e-mail was typed in the search box
+store_track_private(!$orderOk && ($view === 'account' || $acctMode !== '') || preg_match('/@|(?<!\d)(\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)/', $fQ));
+if ($view === 'all' && $fQ !== '' && $page === 1) store_track_event('search', array_map(fn($i) => store_track_item($i, dealer_price($i['selling_price'], $c['pct'])), array_slice($list, 0, 10)), 0, ['s' => mb_substr($fQ, 0, 80), 'once' => 's:' . mb_strtolower($fQ)]);
 if ($authView || $orderOk) { $robots = 'noindex'; $hdrMode = 'back'; $hdrTitle = $orderOk ? 'Order placed' : 'Account'; }
 
 $ld = seo_localbusiness_jsonld() . seo_jsonld(['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => $c['app'], 'url' => base_url('') . '/',
       'potentialAction' => ['@type' => 'SearchAction', 'target' => base_url('catalog.php?view=all&q={search_term_string}'), 'query-input' => 'required name=search_term_string']]);
 if ($view === '' && $faqs) $ld .= seo_faq_jsonld(array_combine(array_column($faqs, 0), array_column($faqs, 1)));
 store_head($title, $metaDesc, $canon, $ld, $robots);
-if ($orderOk) echo '<script>document.body.dataset.ordered="1"</script>';
+if ($orderNew) echo '<script>document.body.dataset.ordered="1"</script>';
 store_header($hdrMode, $hdrTitle, $fQ);
 store_nav($groups, $view === 'brands' ? '#brands' : $fG);
 $tileHtml = function ($t) { ?>

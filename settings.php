@@ -498,6 +498,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'save_store') {
     $ga = strtoupper(trim((string)post('ga4_id')));
     set_setting('ga4_id', preg_match('/^G-[A-Z0-9]{4,16}$/', $ga) ? $ga : '');
     if ($ga !== '' && !preg_match('/^G-[A-Z0-9]{4,16}$/', $ga)) flash('The Google Analytics ID looks like G-XXXXXXXXXX — it was not saved.', 'error');
+    // Meta Pixel, Google Ads and the Meta Conversions API token (includes/store_track.php; an empty box = that one is off)
+    require_once __DIR__ . '/includes/store_track.php';
+    [$trk, $trkBad] = store_track_clean($_POST);
+    foreach ($trk as $k => $v) set_setting($k, $v);
+    foreach ($trkBad as $m) flash($m, 'error');
     set_setting('turnstile_site_key', preg_replace('/[^\w-]/', '', trim((string)post('turnstile_site_key'))));
     if (trim((string)post('turnstile_secret')) !== '') set_setting('turnstile_secret', trim((string)post('turnstile_secret')));   // kept encrypted; empty = keep the saved one
     if (post('turnstile_clear')) { set_setting('turnstile_site_key', ''); set_setting('turnstile_secret', ''); }
@@ -530,7 +535,7 @@ $categories = [
     'whatsapp'  => ['💬', 'WhatsApp', 'API connection, templates, test send',
         'WhatsApp API|gateway|Meta Cloud API|access token|phone number id|webhook|message templates|test send|auto reply keywords'],
     'store'     => ['🛍️', 'Online Store Design', 'Banners, Deal of the Day, FAQ, testimonials',
-        'online store|shop banners|deal of the day|FAQ|testimonials|home page'],
+        'online store|shop banners|deal of the day|FAQ|testimonials|home page|Google Analytics|Google Ads conversion|Meta Pixel|Facebook pixel|Conversions API|ads tracking'],
     'invoice'   => ['🎨', 'Invoice / Bill', 'Design, Google review, online payment',
         'invoice design|bill layout|terms and conditions|Google review link|online payment|UPI QR'],
     'reminders' => ['⏰', 'Reminders', 'Auto overdue payment reminders',
@@ -1251,6 +1256,24 @@ if ($metaNum !== '' && $gwNum !== '' && substr($metaNum, -10) !== substr($gwNum,
         <input type="text" name="turnstile_site_key" value="<?= e(setting('turnstile_site_key')) ?>" placeholder="Site key 0x4AAAA..." autocomplete="off">
         <input type="password" name="turnstile_secret" value="" placeholder="<?= setting('turnstile_secret') !== '' ? 'Secret key saved (type to change)' : 'Secret key' ?>" autocomplete="new-password" style="margin-top:6px">
         <?php if (setting('turnstile_site_key') !== ''): ?><label class="check-inline" style="margin-top:6px"><input type="checkbox" name="turnstile_clear" value="1"> Remove Turnstile (use the built-in code)</label><?php endif; ?></div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin:4px 0 14px">
+      <b>🎯 Ads tracking — which ads and products bring orders</b>
+      <p class="muted" style="font-size:12.5px;margin:4px 0 10px">Tells Google Ads and Meta (Facebook / Instagram) when a visitor views a product, adds it to the cart, starts checkout and places an order. It works only for visitors who press "Accept" on the cookie notice. An empty box = that one is off.</p>
+      <div class="form-row cols-2">
+        <div><label>Meta Pixel ID <span class="muted" style="font-weight:normal">(Events Manager → Data sources · only numbers)</span></label>
+          <input type="text" name="meta_pixel_id" value="<?= e(setting('meta_pixel_id')) ?>" placeholder="123456789012345" inputmode="numeric" autocomplete="off"></div>
+        <div><label>Meta Conversions API — access token <span class="muted" style="font-weight:normal">(optional · Events Manager → Settings → Generate access token)</span></label>
+          <input type="password" name="meta_capi_token" value="" placeholder="<?= setting('meta_capi_token') !== '' ? 'Token saved (type to change)' : 'EAA...' ?>" autocomplete="new-password">
+          <?php if (setting('meta_capi_token') !== ''): ?><label class="check-inline" style="margin-top:6px"><input type="checkbox" name="meta_capi_clear" value="1"> Remove the token</label><?php endif; ?></div>
+      </div>
+      <div class="form-row cols-2">
+        <div><label>Google Ads — conversion ID <span class="muted" style="font-weight:normal">(Goals → Conversions → Tag setup)</span></label>
+          <input type="text" name="gads_conv_id" value="<?= e(setting('gads_conv_id')) ?>" placeholder="AW-123456789" autocomplete="off"></div>
+        <div><label>Google Ads — conversion label <span class="muted" style="font-weight:normal">(both are needed)</span></label>
+          <input type="text" name="gads_conv_label" value="<?= e(setting('gads_conv_label')) ?>" placeholder="AbC-D_efG-h12_34-567" autocomplete="off"></div>
+      </div>
+      <p class="muted" style="font-size:12.5px;margin:6px 0 0">The access token also sends each order from the server, so Meta hears of it even when a phone blocks the browser part. It carries the products, the amount and the customer's mobile / e-mail in scrambled (SHA-256) form only.</p>
     </div>
     <div class="field"><label>📣 Announcement bar (the line under the header)</label>
       <input type="text" name="store_announce" value="<?= e(setting('store_announce')) ?>" placeholder="🚚 Fast delivery in Dwarka · ✅ Genuine products..."></div>

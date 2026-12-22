@@ -173,7 +173,7 @@ $kwShow = array_slice(array_filter(array_map('trim', explode(',', (string)($it['
     </div>
     <div class="buybar">
       <button class="btn alt" type="button" data-buy><?= store_icon('bolt') ?>Buy Now</button>
-      <?php if ($c['wa']): ?><a class="btn wa" href="https://wa.me/<?= e($c['wa']) ?>?text=<?= rawurlencode($waMsg) ?>" target="_blank" rel="noopener"><?= store_icon('wa') ?>WhatsApp</a><?php endif; ?>
+      <?php if ($c['wa']): ?><a class="btn wa" data-wa-item href="https://wa.me/<?= e($c['wa']) ?>?text=<?= rawurlencode($waMsg) ?>" target="_blank" rel="noopener"><?= store_icon('wa') ?>WhatsApp</a><?php endif; ?>
     </div>
     <div class="links">
       <button type="button" data-wish="<?= (int)$it['id'] ?>" class="wl" style="position:static;width:auto;height:36px;border-radius:999px;padding:0 12px;box-shadow:none;border:1px solid var(--line);gap:6px;display:inline-flex"><?= store_icon('heart') ?>Wishlist</button>
@@ -244,4 +244,5 @@ $kwShow = array_slice(array_filter(array_map('trim', explode(',', (string)($it['
   <button class="btn" type="button" data-padd><?= store_icon('cart') ?>Add</button>
   <button class="btn alt" type="button" data-buy>Buy Now</button>
 </div>
-<?php store_footer(); store_end('home');
+<?php store_track_event('view_item', [store_track_item($it, $dp)], $dp);
+store_footer(); store_end('home');

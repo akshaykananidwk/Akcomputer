@@ -7,6 +7,9 @@ require_once __DIR__ . '/includes/seo.php';
 $app_name = setting('app_name', 'AK Computer');
 $co = seo_company();
 $curl = base_url('privacy.php');
+require_once __DIR__ . '/includes/store_track.php';
+$trk = store_track_ids();
+$adsBy = array_values(array_filter([$trk['aw'] !== '' ? 'Google Ads' : '', $trk['px'] !== '' ? 'Meta (Facebook / Instagram)' : '']));
 $page = [
     ['Information We Collect',
      'When you order from our store, request a repair/service, or contact us, we collect the details needed to serve you: your name, mobile number, delivery address, and the products or services you purchase. If you create a customer or dealer account, we also keep your e-mail (if given), saved addresses, wishlist and order history; your password is stored only in encrypted (hashed) form. For security we record the IP address of login, OTP and form requests, to stop misuse and automated (bot) attacks.'],
@@ -15,12 +18,15 @@ $page = [
     ['WhatsApp Messages',
      'With your consent (by sharing your WhatsApp number with us), we send transactional messages - invoices, receipts, order updates, OTPs and reminders - through the WhatsApp Business Platform (Meta) and/or authorised messaging providers. Message delivery is processed by Meta Platforms as per their own privacy policy. You may ask us to stop WhatsApp messages at any time.'],
     ['What We Never Do',
-     'We do not sell, rent or trade your personal information to anyone. Your data is shared only with services strictly needed to operate (for example, our payment gateway for online payments or WhatsApp for message delivery), and only to the extent required.'],
+     'We do not sell, rent or trade your personal information to anyone. Your data is shared only with services strictly needed to operate (for example, our payment gateway for online payments or WhatsApp for message delivery), and only to the extent required' . ($trk['ga'] !== '' || $adsBy ? ' - and, only if you accept it on the cookie notice, for the measurement described under "Cookies" below' : '') . '.'],
     ['Data Security & Retention',
      'Your data is stored on secured servers with access limited to authorised staff. Billing records are retained as required by Indian tax law. You may request correction of your contact details at any time.'],
     ['Cookies & Similar Technology',
      'Essential: a session cookie keeps you logged in and protects our forms; your cart, wishlist, recently viewed items and cookie choice are kept in your own browser (local storage). Referral: if you arrive through a link shared by one of our referral partners, a cookie remembers that partner so they can be credited. '
-     . (setting('ga4_id') !== '' ? 'Analytics: only if you press "Accept" on the cookie notice, Google Analytics 4 measures how pages are used (with IP anonymisation). Pressing "Reject" keeps it off; you can clear your choice by clearing this site\'s data in your browser.' : 'We do not use analytics, advertising or tracking cookies.')],
+     . ($trk['ga'] !== '' ? 'Analytics: only if you press "Accept" on the cookie notice, Google Analytics 4 measures how pages are used (with IP anonymisation). ' : '')
+     . ($adsBy ? 'Advertising: only if you press "Accept", ' . implode(' and ', $adsBy) . ' set cookies and are told which products are viewed, added to the cart and ordered, and the amount, so that we know which of our ads bring orders. Your name, phone number and address are not part of this. ' : '')
+     . (store_capi_ready() ? 'If you accepted and place an order, we also send Meta the products, the amount and a scrambled (SHA-256) form of your mobile number and e-mail, which Meta can match only with an account that already has them. ' : '')
+     . ($trk['ga'] !== '' || $adsBy ? 'Pressing "Reject" keeps all of this off; you can clear your choice by clearing this site\'s data in your browser.' : 'We do not use analytics, advertising or tracking cookies.')],
     ['Your Rights',
      'Under India\'s Digital Personal Data Protection Act, 2023 you may ask us to see the personal data we hold about you, correct or update it, delete your account and data (except bills we must keep by law), or withdraw consent for messages. Logged-in customers can edit their profile and addresses themselves on the website; for anything else contact us below. We reply within 30 days.'],
     ['Children',
@@ -51,7 +57,7 @@ $page = [
 <div class="swrap">
   <div class="scard">
     <h1>🔒 Privacy Policy</h1>
-    <p class="muted">Last updated: 1 December 2026 · <?= e($app_name) ?> ("we", "our shop") — Dwarka, Gujarat, India</p>
+    <p class="muted">Last updated: 22 December 2026 · <?= e($app_name) ?> ("we", "our shop") — Dwarka, Gujarat, India</p>
     <p>This policy explains what information we collect from our customers and website visitors, and how we use and protect it. By using our website (shop.akdwk.in), ordering from us, or messaging us on WhatsApp, you agree to this policy.</p>
     <?php foreach ($page as $i => [$h, $t]): ?>
     <h2 style="margin-top:18px"><?= ($i + 1) ?>. <?= e($h) ?></h2>

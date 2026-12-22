@@ -30,10 +30,14 @@ t_ok('robots.txt lists every sitemap and keeps login / API out', substr_count($r
 
 t_group('Launch: cookie notice, analytics only after Accept, no secrets in the page');
 $js = file_get_contents($root . 'assets/store.js');
-t_ok('Google Analytics is loaded only after "Accept" (never before, never after "Reject")', (bool)preg_match("/if \\(v === 'yes'\\) return ga\\(\\);/", $js) && strpos($js, "if (c === 'yes') ga();") !== false && substr_count($js, 'googletagmanager.com') === 1);
-set_setting('wa_api_key', 'SECRET-KEY-123'); set_setting('turnstile_secret', 'TS-SECRET-9'); set_setting('gemini_api_key', 'GEM-SECRET-7');
+t_ok('Google and Meta scripts are loaded only after "Accept" (never before, never after "Reject")',
+    substr_count($js, 'googletagmanager.com') === 1 && substr_count($js, 'connect.facebook.net') === 1
+    && strpos($js, "if (got) load(got);") !== false && strpos($js, "if (c.indexOf('y:') === 0) load(need);") !== false && preg_match_all('/\bload\((?!ok)/', $js) === 2
+    && strpos($js, "var got = v === 'yes' ? 'g' : (/^y:/.test(v || '') ? v.slice(2) : '');") !== false);
+set_setting('wa_api_key', 'SECRET-KEY-123'); set_setting('turnstile_secret', 'TS-SECRET-9'); set_setting('gemini_api_key', 'GEM-SECRET-7'); set_setting('meta_capi_token', 'EAACAPISECRET5');
 ob_start(); store_tail('home'); $tail = ob_get_clean();
-t_ok('API keys / secrets never reach the page', strpos($tail . $h, 'SECRET-KEY-123') === false && strpos($tail . $h, 'TS-SECRET-9') === false && strpos($tail . $h, 'GEM-SECRET-7') === false);
+t_ok('API keys / secrets never reach the page', strpos($tail . $h, 'SECRET-KEY-123') === false && strpos($tail . $h, 'TS-SECRET-9') === false && strpos($tail . $h, 'GEM-SECRET-7') === false && strpos($tail . $h, 'EAACAPISECRET5') === false);
+set_setting('meta_capi_token', '');
 
 t_group('Launch: the order form is checked on the server too');
 $cat = file_get_contents($root . 'catalog.php');

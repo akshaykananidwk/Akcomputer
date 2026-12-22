@@ -7,6 +7,7 @@
 require_once __DIR__ . '/seo.php';
 require_once __DIR__ . '/store_account.php';
 require_once __DIR__ . '/item_content.php';
+require_once __DIR__ . '/store_track.php';
 
 /** Everything a store page needs about the shop and the visitor, read once. */
 function store_ctx() {
@@ -269,6 +270,7 @@ function store_head($title, $desc, $canonical, $extra = '', $robots = '') {
 <?php foreach (site_verify_codes() as $svc): ?><meta name="google-site-verification" content="<?= e($svc) ?>">
 <?php endforeach; ?>
 <?php if ($robots): ?><meta name="robots" content="<?= e($robots) ?>"><?php endif; ?>
+<?php if (store_track_private()): ?><meta name="referrer" content="origin"><?php endif; // the next page's tracking must not see this address ?>
 <meta name="theme-color" content="#d0102a">
 <meta property="og:site_name" content="<?= e($c['app']) ?>">
 <meta property="og:title" content="<?= e($title) ?>">
@@ -488,7 +490,7 @@ function store_cart_sheet() {
   <div data-cart-empty class="empty" hidden><?= store_icon('bag') ?><h3>Your cart is empty</h3><p>Add products and they will wait here for you.</p><a class="btn" href="<?= e(base_url('catalog.php?view=all')) ?>">Browse products</a></div>
   <form method="post" action="<?= e(base_url('catalog.php')) ?>" data-checkout>
     <?= csrf_field() ?>
-    <input type="hidden" name="do" value="order"><input type="hidden" name="cart_json" data-cart-json><input type="text" name="website" value="" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
+    <input type="hidden" name="do" value="order"><input type="hidden" name="cart_json" data-cart-json><input type="hidden" name="ads_ok" value=""><input type="text" name="website" value="" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
     <div class="tot"><span>Total</span><span data-cart-total>₹0</span></div>
     <div class="field"><label for="co_n">Your name *</label><input id="co_n" name="customer_name" required minlength="2" maxlength="120" autocomplete="name" value="<?= e($pre['name']) ?>"></div>
     <div class="field"><label for="co_m">Mobile (WhatsApp) *</label><input id="co_m" name="mobile" type="tel" inputmode="numeric" required pattern="[0-9+ ]{10,15}" autocomplete="tel" value="<?= e($pre['mobile']) ?>"></div>
@@ -572,7 +574,7 @@ function store_tail($active = 'home', $index = null) {
     store_bottom_nav($active);
     if ($c['wa']): ?><a class="fab-wa" href="https://wa.me/<?= e($c['wa']) ?>?text=<?= rawurlencode('Hello ' . $c['app'] . '!') ?>" target="_blank" rel="noopener" aria-label="WhatsApp"><?= store_icon('wa') ?></a><?php endif; ?>
 <div class="toast" data-toast role="status"></div>
-<script>window.AKC = <?= json_encode(['wa' => $c['wa'], 'app' => $c['app'], 'ga' => setting('ga4_id'), 'privacy' => base_url('privacy.php'), 'vt' => current_user() ? '' : site_visit_token(), 'base' => base_url(''), 'idx' => base_url('catalog.php?index=1'),
+<script>window.AKC = <?= json_encode(['wa' => $c['wa'], 'app' => $c['app']] + store_track_ids() + ['ev' => store_track_private() ? [] : store_track_event(), 'priv' => store_track_private(), 'privacy' => base_url('privacy.php'), 'vt' => current_user() ? '' : site_visit_token(), 'base' => base_url(''), 'idx' => base_url('catalog.php?index=1'),
     'syn' => store_synonyms(), 'csrf' => csrf_token(), 'admin' => $c['admin'], 'place' => shop_city(), 'cust' => (bool)$c['cust']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
 <?php if ($index !== null): ?>window.AKC_IDX = <?= json_encode($index, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;<?php endif; ?></script>
 <script src="<?= e(base_url('assets/store.js')) ?>?v=<?= asset_v('store.js') ?>" defer></script>
