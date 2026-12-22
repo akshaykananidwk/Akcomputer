@@ -488,6 +488,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'save_store') {
     set_setting('store_deal_item', (string)(int)post('store_deal_item'));
     set_setting('store_show_qty', post('store_show_qty') ? '1' : '0');
     set_setting('store_areas', mb_substr(trim(strip_tags((string)post('store_areas'))), 0, 600));   // nearby towns served, shown on the service pages
+    // Google verification: the code alone or the whole <meta> tag may be pasted; only the codes are kept
+    preg_match_all('/[A-Za-z0-9_-]{20,100}/', preg_replace('/google-site-verification/i', ' ', (string)post('google_site_verification')), $gsv);
+    set_setting('google_site_verification', implode(' ', array_slice(array_unique($gsv[0]), 0, 5)));
     set_setting('store_ship_india', post('store_ship_india') ? '1' : '0');                           // courier to all of India
     set_setting('store_ship_charge', (string)max(0, min(5000, round((float)post('store_ship_charge'), 2))));
     set_setting('store_return_days', (string)max(0, min(90, (int)post('store_return_days'))));
@@ -1239,6 +1242,8 @@ if ($metaNum !== '' && $gwNum !== '' && substr($metaNum, -10) !== substr($gwNum,
       </div>
       <p class="muted" style="font-size:12.5px">Written on every product page, the FAQ, the <a href="shipping_policy.php" target="_blank" rel="noopener">Shipping &amp; Returns page</a> and sent to Google with the Merchant Center feed. The courier charge is added when the order is confirmed with the customer.</p>
     </div>
+    <div><label>✅ Google verification code <span class="muted" style="font-weight:normal">(Merchant Center / Search Console → "Add an HTML tag" — paste the tag or just its code; several may be separated by a space)</span></label>
+      <input type="text" name="google_site_verification" value="<?= e(setting('google_site_verification')) ?>" placeholder="google-site-verification code" autocomplete="off"></div>
     <div class="form-row cols-2">
       <div><label>📈 Google Analytics 4 — Measurement ID <span class="muted" style="font-weight:normal">(G-XXXXXXXXXX · loads only after a visitor accepts cookies)</span></label>
         <input type="text" name="ga4_id" value="<?= e(setting('ga4_id')) ?>" placeholder="G-XXXXXXXXXX" autocomplete="off"></div>

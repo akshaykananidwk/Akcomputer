@@ -179,6 +179,12 @@ function shop_city() {
     }
     return $c;
 }
+/** Google site-verification codes (Merchant Center / Search Console), as saved in Settings → Online Store. */
+function site_verify_codes() {
+    $out = [];
+    foreach (preg_split('/[\s,]+/', (string)setting('google_site_verification', '')) as $c) if (preg_match('/^[A-Za-z0-9_-]{20,100}$/', $c)) $out[] = $c;
+    return array_slice(array_unique($out), 0, 5);
+}
 /** Courier delivery to all of India (Settings → Online Store): on/off, the charge per order, the return days. */
 function store_ship_india() { return setting('store_ship_india', '0') === '1'; }
 function store_ship_charge() { return max(0, round((float)setting('store_ship_charge', '0'), 2)); }

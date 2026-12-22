@@ -266,6 +266,8 @@ function store_head($title, $desc, $canonical, $extra = '', $robots = '') {
 <title><?= e($title) ?></title>
 <meta name="description" content="<?= e(mb_substr($desc, 0, 300)) ?>">
 <?php if ($canonical): ?><link rel="canonical" href="<?= e($canonical) ?>"><?php endif; ?>
+<?php foreach (site_verify_codes() as $svc): ?><meta name="google-site-verification" content="<?= e($svc) ?>">
+<?php endforeach; ?>
 <?php if ($robots): ?><meta name="robots" content="<?= e($robots) ?>"><?php endif; ?>
 <meta name="theme-color" content="#d0102a">
 <meta property="og:site_name" content="<?= e($c['app']) ?>">
