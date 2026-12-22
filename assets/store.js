@@ -26,6 +26,16 @@
     saveCart();
   }
   function cardInfo(el) { return { n: el.dataset.n, p: parseFloat(el.dataset.p) || 0, f: el.dataset.f || '', m: el.dataset.m || '' }; }
+  // courier charge for home delivery (null = the shop does not courier). For the screen only: the server works it out again
+  function shipNow() { var p = $('[data-checkout] [name=fulfil]:checked'); return A.ship === null || A.ship === undefined || (p && p.value === 'Shop pickup') ? null : A.ship; }
+  function paintTotal(goods) {
+    var rows = $('[data-ship-rows]'), s = shipNow();
+    if (goods === undefined) { goods = 0; Object.keys(cart).forEach(function (id) { goods += cart[id].q * cart[id].p; }); }
+    rows.hidden = A.ship === null || A.ship === undefined;
+    $('[data-cart-goods]').textContent = money(goods);
+    $('[data-ship-lab]').textContent = s === null ? 'Shop pickup' : 'Courier charge'; $('[data-ship-amt]').textContent = s ? money(s) : 'Free';
+    $('[data-cart-total]').textContent = money(goods + (s || 0));
+  }
   function paintCart() {
     var n = cartCount();
     $$('[data-cart-n]').forEach(function (b) { b.textContent = n; b.dataset.n = n; });
@@ -46,7 +56,7 @@
     var empty = !ids.length;
     $('[data-cart-empty]').hidden = !empty;
     $('[data-checkout]').hidden = empty;
-    $('[data-cart-total]').textContent = money(tot);
+    paintTotal(tot);
     var cj = {}; ids.forEach(function (id) { cj[id] = cart[id].q; });
     $('[data-cart-json]').value = JSON.stringify(cj);
   }
@@ -129,6 +139,7 @@
       var pick = form.querySelector('[name=fulfil]:checked').value === 'Shop pickup';
       $('[data-addr]').hidden = pick; $('[data-pickup]').hidden = !pick;
       var ad = form.querySelector('[name=address]'); if (ad) ad.required = !pick;
+      paintTotal();
     };
     form.addEventListener('change', fulfil); fulfil();
     form.addEventListener('submit', function () { paintCart(); store.set('akcCartSent', cart); });
@@ -138,11 +149,42 @@
     var f = new FormData(form), lines = [], tot = 0;
     Object.keys(cart).forEach(function (id) { var it = cart[id]; tot += it.q * it.p; lines.push('• ' + it.n + (it.m ? ' (' + it.m + ')' : '') + ' × ' + it.q + ' = ' + money(it.q * it.p)); });
     var where = f.get('fulfil') === 'Shop pickup' ? 'Shop pickup' : ['Delivery to', f.get('address'), f.get('area'), f.get('pincode')].filter(Boolean).join(' ');
-    var msg = 'Hello ' + A.app + '! I would like to order:\n\n' + lines.join('\n') + '\n\nTotal: ' + money(tot) +
+    var msg = 'Hello ' + A.app + '! I would like to order:\n\n' + lines.join('\n') + '\n' + (shipNow() ? '\nCourier charge: ' + money(shipNow()) : '') + '\nTotal: ' + money(tot + (shipNow() || 0)) +
       '\nName: ' + (f.get('customer_name') || '') + '\nMobile: ' + (f.get('mobile') || '') + '\n' + where + '\nPayment: ' + f.get('pay_method') + (f.get('order_notes') ? '\nNote: ' + f.get('order_notes') : '');
     window.open('https://wa.me/' + A.wa + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
   }
   if (document.body.dataset.ordered) { cart = {}; store.set('akcCart', {}); }
+
+  // ---------- pay online for the order just placed ----------
+  // Razorpay opens over the page. Its "done" here only starts the waiting: the order is paid when the server has Razorpay's signed message.
+  var pay = $('[data-pay]');
+  function ask(what) {
+    var fd = new FormData(); fd.append('do', what); fd.append('csrf', A.csrf);
+    return fetch(A.base + '/catalog.php', { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); });
+  }
+  function payNow() {
+    var msg = $('[data-pay-msg]'), say = function (t) { msg.textContent = t; }, again = function (t) { say(t); pay.disabled = false; };
+    pay.disabled = true; say('Opening the payment page…');
+    function wait(n) {
+      say('Payment sent. Waiting for the confirmation…');
+      setTimeout(function () {
+        ask('paid').then(function (j) { if (j.paid) location.reload(); else if (n) wait(n - 1); else say('The confirmation has not reached us yet. Please do not pay again — we check it and message you.'); }).catch(function () { if (n) wait(n - 1); });
+      }, 3000);
+    }
+    ask('pay').then(function (j) {
+      if (j.paid) { location.reload(); return; }
+      if (!j.ok) { again(j.error); return; }
+      var go = function () {
+        new Razorpay({ key: j.key, order_id: j.order, amount: j.amount, currency: 'INR', name: A.app, description: 'Order ' + j.no, prefill: j.prefill,
+          handler: function () { wait(20); }, modal: { ondismiss: function () { again('Not paid yet. You can pay now, or when we call you.'); } } }).open();
+        say('');
+      };
+      if (window.Razorpay) { go(); return; }
+      var s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.onload = go;
+      s.onerror = function () { again('The payment page did not open. Check your internet and try again.'); }; document.head.appendChild(s);
+    }).catch(function () { again('The payment page did not open. Check your internet and try again.'); });
+  }
+  if (pay) { pay.addEventListener('click', payNow); if (pay.hasAttribute('data-auto')) payNow(); }
 
   // ---------- admin: pin a product to the front ----------
   function pin(b) {

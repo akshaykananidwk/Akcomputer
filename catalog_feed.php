@@ -19,6 +19,7 @@ $items = all("SELECT i.*, c.name cat_name FROM items i LEFT JOIN categories c ON
 // ---------- Google Merchant Center (?format=google): RSS 2.0 with the g: fields ----------
 if (get('format') === 'google') {
     require_once __DIR__ . '/includes/seo.php';
+    require_once __DIR__ . '/includes/google_feed.php';
     $x = fn($s) => htmlspecialchars(preg_replace('/[^\P{C}\n\t]/u', '', (string)$s), ENT_XML1 | ENT_QUOTES, 'UTF-8');   // no control characters: one bad byte fails the whole feed
     $parents = [];
     try { foreach (all('SELECT c.name child, pc.name parent FROM categories c JOIN categories pc ON pc.id = c.parent_id') as $r) $parents[$r['child']] = $r['parent']; } catch (Exception $e) {}
@@ -33,13 +34,17 @@ if (get('format') === 'google') {
         $stockQ = (float)(val('SELECT SUM(qty) FROM stock WHERE item_id = ?', [$it['id']]) ?? 0);
         $desc = trim(preg_replace('/\s+/', ' ', strip_tags((string)($it['description'] ?? '')))) ?: $it['name'];
         $cat = (string)($it['cat_name'] ?? '');
+        $brand = trim((string)$it['brand']); $mpn = trim((string)$it['model']); $gtin = gtin_valid($it['barcode']); $gcat = google_category_id($cat, $it['name']);
         echo '<item><g:id>AK' . (int)$it['id'] . '</g:id><g:title>' . $x(mb_substr($it['name'], 0, 150)) . '</g:title>'
            . '<g:description>' . $x(mb_substr($desc, 0, 4900)) . '</g:description><g:link>' . $x(seo_product_url($it)) . '</g:link>'
            . '<g:image_link>' . $x(preg_match('~^https?://~', $it['photo']) ? $it['photo'] : base_url(ltrim($it['photo'], '/'))) . '</g:image_link>'
            . '<g:availability>' . ($stockQ > 0 ? 'in_stock' : 'out_of_stock') . '</g:availability>'
-           . '<g:price>' . number_format((float)$it['selling_price'], 2, '.', '') . ' INR</g:price><g:condition>new</g:condition>'
-           . (trim((string)$it['brand']) !== '' ? '<g:brand>' . $x($it['brand']) . '</g:brand>' : '')
-           . (trim((string)$it['model']) !== '' ? '<g:mpn>' . $x($it['model']) . '</g:mpn>' : '<g:identifier_exists>no</g:identifier_exists>')
+           . '<g:price>' . number_format((float)$it['selling_price'], 2, '.', '') . ' INR</g:price><g:condition>' . google_condition($it['name']) . '</g:condition>'
+           . ($brand !== '' ? '<g:brand>' . $x($brand) . '</g:brand>' : '')
+           . ($gtin !== '' ? '<g:gtin>' . $gtin . '</g:gtin>' : '')
+           . ($mpn !== '' ? '<g:mpn>' . $x(mb_substr($mpn, 0, 70)) . '</g:mpn>' : '')
+           . ($brand . $gtin . $mpn === '' ? '<g:identifier_exists>no</g:identifier_exists>' : '')   // "no" on a branded product gets it disapproved
+           . ($gcat !== '' ? '<g:google_product_category>' . $gcat . '</g:google_product_category>' : '')
            . ($cat !== '' ? '<g:product_type>' . $x((isset($parents[$cat]) ? $parents[$cat] . ' > ' : '') . $cat) . '</g:product_type>' : '')
            . (store_ship_india() ? '<g:shipping><g:country>IN</g:country><g:service>Courier</g:service><g:price>' . number_format(store_ship_charge(), 2, '.', '') . ' INR</g:price></g:shipping>' : '')
            . '</item>' . "\n";

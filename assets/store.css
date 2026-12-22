@@ -249,9 +249,10 @@ p { margin: 0; }
 .cl .n { font-size: 13.5px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cl .p { font-size: 13px; color: var(--muted); margin-top: 2px; }
 .cl .qty { display: inline-flex; height: 36px; }
+.subt { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 14px; color: var(--muted); padding-top: 12px; } .subt[hidden] { display: none; } .subt span:nth-child(even) { text-align: right; }
 .tot { display: flex; justify-content: space-between; font-size: 17px; font-weight: 800; padding: 12px 0; }
 .empty { text-align: center; padding: 34px 10px; }
-.empty .ico { width: 64px; height: 64px; color: var(--brand); stroke-width: 1.3; margin: 0 auto 10px; }
+.empty > .ico { width: 64px; height: 64px; color: var(--brand); stroke-width: 1.3; margin: 0 auto 10px; }
 .empty h3 { font-size: 17px; } .empty p { color: var(--muted); font-size: 14px; margin: 6px 0 14px; }
 
 /* ---------- bottom nav + floating WhatsApp ---------- */

@@ -282,7 +282,7 @@ function sc_account_body($cust) {
           <span style="text-align:right"><b>₹<?= money($o['total']) ?></b><span class="stkbox <?= in_array($o['status'], ['completed', 'delivered'], true) ? 'in' : ($o['status'] === 'cancelled' ? 'out' : 'ord') ?>" style="display:block;margin-top:4px;padding:2px 10px;font-size:12px"><?= e(ucfirst((string)$o['status'] ?: 'Placed')) ?></span></span>
         </summary>
         <ol class="track"><?php foreach (sc_order_steps($o['status']) as [$lab, $done]): ?><li class="<?= $done ? 'done' : '' ?>"><?= e($lab) ?></li><?php endforeach; ?></ol>
-        <?php foreach ($its as $ti): ?><div class="cl" style="grid-template-columns:1fr auto;padding:8px 0"><span class="n"><?= e($ti['name'] ?? '') ?> × <?= (int)($ti['qty'] ?? 1) ?></span><b>₹<?= money($ti['total'] ?? 0) ?></b></div><?php endforeach; ?>
+        <?= store_order_lines_html($o) ?>
         <p class="muted" style="font-size:13px;margin-top:8px"><?= e($o['address']) ?><?= $o['notes'] ? ' · ' . e($o['notes']) : '' ?></p>
         <?php if ($c['wa']): ?><a class="btn ghost" style="height:40px;margin-top:10px" href="https://wa.me/<?= e($c['wa']) ?>?text=<?= rawurlencode('Hello! About my order ' . $o['order_no'] . ':') ?>" target="_blank" rel="noopener"><?= store_icon('wa') ?>Ask about this order</a><?php endif; ?>
       </details>

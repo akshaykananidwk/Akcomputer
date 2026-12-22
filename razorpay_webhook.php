@@ -1,5 +1,6 @@
 <?php
-// Inbound Razorpay webhook. Subscribe "payment_link.paid" to this URL under
+// Inbound Razorpay webhook. Subscribe "payment_link.paid" (bills) and
+// "order.paid" (online store orders) to this URL under
 // Razorpay Dashboard > Settings > Webhooks (using the secret configured in
 // Settings > Invoice) so a bill auto-marks paid the moment a customer
 // actually pays through the online payment link - previously the app only
@@ -26,6 +27,18 @@ if (!$secret || !$sig || !hash_equals(hash_hmac('sha256', $raw, $secret), $sig))
 
 $data = json_decode($raw, true);
 $event = $data['event'] ?? '';
+// An order from the online store, paid on the site (includes/store_order.php)
+if ($event === 'order.paid' || $event === 'payment.captured') {
+    require_once __DIR__ . '/includes/store_order.php';
+    $pay = (array)($data['payload']['payment']['entity'] ?? []);
+    $res = store_rzp_paid($pay);
+    if ($res === 'ok' && strlen($wa = wa_normalize_number(setting('wa_shop_number'))) >= 12) {
+        $o = row('SELECT * FROM web_orders WHERE rzp_order_id = ?', [(string)$pay['order_id']]);
+        try { send_whatsapp($wa, "💳 *Paid online* — {$o['order_no']}\n₹" . money($o['paid_amount']) . " from {$o['customer_name']} ({$o['mobile']})\nRazorpay: {$o['rzp_payment_id']}"
+            . ($o['status'] === 'cancelled' ? "\n⚠️ This order was CANCELLED - refund it in Razorpay." : '')); } catch (Throwable $e) {}
+    }
+    exit($res);
+}
 if ($event !== 'payment_link.paid') exit('ignored (event: ' . $event . ')');
 
 $linkId = $data['payload']['payment_link']['entity']['id'] ?? '';

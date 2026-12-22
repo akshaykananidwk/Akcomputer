@@ -1353,7 +1353,7 @@ if ($metaNum !== '' && $gwNum !== '' && substr($metaNum, -10) !== substr($gwNum,
     <button class="btn" type="submit">Save</button>
   </form>
   <?php if (setting('razorpay_key_id')): ?>
-  <p class="muted mt">In Razorpay Dashboard → Settings → Webhooks, add this URL with the "payment_link.paid" event, then paste the secret it gives you above:</p>
+  <p class="muted mt">In Razorpay Dashboard → Settings → Webhooks, add this URL with the events <strong>payment_link.paid</strong> (bills) and <strong>order.paid</strong> (website orders). Type any long secret there and the same one in "Razorpay Webhook Secret" above. The website shows "Pay online" only when the Key ID, the Key Secret and the Webhook Secret are all saved. Keep payment capture on "Automatic" in Razorpay.</p>
   <p><code style="word-break:break-all;background:var(--bg);padding:8px;border-radius:8px;display:block"><?= e(base_url('razorpay_webhook.php')) ?></code></p>
   <?php endif; ?>
 </div>
