@@ -154,7 +154,7 @@ if (in_array($r, ['catalog', 'wlogin', 'worder'], true)) {
         }
         api_json(['shop' => setting('app_name', 'AK Computer'),
                   'dealer' => $acct ? ['name' => $acct['name'], 'discount_pct' => $pct] : null,
-                  'whatsapp' => setting('shop_whatsapp', setting('shop_mobile', '')),
+                  'whatsapp' => wa_normalize_number(setting('wa_shop_number')),
                   'delivery' => store_ship_india() ? ['charge' => store_ship_charge(), 'free_pins' => store_free_pins()] : null,   // to show it in the cart; worder works it out again
                   'items' => $rows, 'server_time' => date('c')]);
     }
@@ -233,7 +233,7 @@ if (in_array($r, ['catalog', 'wlogin', 'worder'], true)) {
         q('UPDATE web_orders SET order_no = ? WHERE id = ?', [$ono, $oid]);
         store_order_extra($oid, $deliv);
         ak_earn_order_created($oid);   // AK Earn: order placed, not paid yet
-        $waShop = setting('shop_whatsapp', setting('shop_mobile', ''));
+        $waShop = wa_normalize_number(setting('wa_shop_number'));   // the number the website's orders go to
         if ($waShop) {
             send_whatsapp($waShop, wa_template('weborder', [
                 'order_no' => $ono, 'customer' => $name, 'mobile' => $mobile,
@@ -345,7 +345,8 @@ if ($r === 'sync' && $method === 'GET') {
         'composition' => (int)biz_on('gst_composition'),
         'expense_categories' => array_values(array_unique(array_map('strval', expense_categories()))),
         'categories' => all('SELECT id, name FROM categories ORDER BY name'),
-        'settings' => array_combine(API_SETTINGS, array_map(fn($k) => (string)setting($k, in_array($k, ['round_off_default', 'allow_negative_stock'], true) ? '1' : ''), API_SETTINGS)),
+        'settings' => array_combine(API_SETTINGS, array_map(fn($k) => (string)setting($k, in_array($k, ['round_off_default', 'allow_negative_stock'], true) ? '1' : ''), API_SETTINGS))
+            + ['shop_whatsapp' => (string)setting('wa_shop_number')],   // the name the installed apps have for that box
         'banks' => api_can('payments.view') ? all('SELECT id, account_name name, bank_name FROM bank_accounts WHERE is_active = 1' . bank_hide_sql() . " ORDER BY account_type = 'credit_card', is_default DESC, id") : [],
     ]);
 }
@@ -544,7 +545,7 @@ if ($r === 'items' && $method === 'POST') {
 
 if ($r === 'settings' && $method === 'POST') {
     api_require('settings.edit');
-    $b = api_body();
+    $b = api_settings_in(api_body());
     foreach (API_SETTINGS as $k) if (array_key_exists($k, $b)) set_setting($k, mb_substr(trim((string)$b[$k]), 0, 250));
     log_activity('api_settings', implode(',', array_intersect(array_keys($b), API_SETTINGS)) . ' (app)');
     api_json(['id' => 1, 'saved' => true]);

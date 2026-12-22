@@ -314,6 +314,7 @@ t_eq('a month end is that month\'s own last day', month_end(1, '2026-08-31'), '2
 t_eq('February is not given 31 days', month_end(6, '2026-08-31'), '2026-02-28');
 t_eq('a leap February is', month_end(1, '2024-03-31'), '2024-02-29');
 t_eq('a negative step goes forward', month_start(-1, '2026-01-31'), '2026-02-01');
+t_eq('...also over the year end, and by more than one', [month_start(-1, '2025-12-31'), month_start(-3, '2024-07-06')], ['2026-01-01', '2024-10-01']);
 
 // month_add() is the money one: an AMC billed monthly from the 31st used to
 // jump to 3 March and never bill February at all.

@@ -93,4 +93,15 @@ function api_id_ranges(array $ids) {
 
 // The few shop settings the app's own Settings screen shows. Read with the
 // sync; changed only with settings.edit, and only these keys.
-const API_SETTINGS = ['app_name', 'shop_mobile', 'shop_whatsapp', 'app_email', 'round_off_default', 'allow_negative_stock', 'default_margin_pct', 'google_review_link'];
+const API_SETTINGS = ['app_name', 'wa_shop_number', 'app_email', 'round_off_default', 'allow_negative_stock', 'default_margin_pct', 'google_review_link'];
+
+/** What the app's Settings screen sent, ready to save. Its "WhatsApp number for orders" box is called shop_whatsapp in the
+ *  installed apps; the shop keeps it as wa_shop_number, where every order alert goes. So an empty box - a phone that has not
+ *  synced yet shows one - never wipes the number, and half a number is refused. */
+function api_settings_in(array $b) {
+    if (array_key_exists('shop_whatsapp', $b)) $b['wa_shop_number'] = $b['shop_whatsapp'];
+    $n = trim((string)($b['wa_shop_number'] ?? ''));
+    if ($n === '') unset($b['wa_shop_number']);
+    elseif (strlen(wa_normalize_number($n)) !== 12) api_json(['error' => 'The WhatsApp number for orders needs all 10 digits'], 422);
+    return $b;
+}

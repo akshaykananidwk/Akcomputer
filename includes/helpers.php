@@ -48,7 +48,7 @@ function dmyt($dt) {
 function month_start($back = 0, $from = null) {
     $base = $from ? date('Y-m-01', strtotime($from)) : date('Y-m-01');
     $back = (int)$back;
-    return $back === 0 ? $base : date('Y-m-01', strtotime($base . ' -' . $back . ' months'));
+    return $back === 0 ? $base : date('Y-m-01', strtotime($base . sprintf(' %+d months', -$back)));   // -1 = next month; '--1 months' went back
 }
 /** Last day of that month. */
 function month_end($back = 0, $from = null) { return date('Y-m-t', strtotime(month_start($back, $from))); }
