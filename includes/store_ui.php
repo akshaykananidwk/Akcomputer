@@ -8,6 +8,7 @@ require_once __DIR__ . '/seo.php';
 require_once __DIR__ . '/store_account.php';
 require_once __DIR__ . '/item_content.php';
 require_once __DIR__ . '/store_track.php';
+require_once __DIR__ . '/store_order.php';
 
 /** Everything a store page needs about the shop and the visitor, read once. */
 function store_ctx() {
@@ -297,7 +298,7 @@ function store_head($title, $desc, $canonical, $extra = '', $robots = '') {
 /** $mode 'home' = logo header, else a back arrow with $title in the middle. */
 function store_header($mode = 'home', $title = '', $q = '') {
     $c = store_ctx();
-    $ann = setting('store_announce', $c['own'] ? 'Fast Delivery in Dwarka | Genuine Products | Warranty | WhatsApp Support' : 'Genuine Products | WhatsApp Support');
+    $ann = setting('store_announce', $c['own'] ? (store_ship_india() ? 'All India Delivery by Courier' : 'Fast Delivery in Dwarka') . ' | Genuine Products | Warranty | WhatsApp Support' : 'Genuine Products | WhatsApp Support');
     $ann = preg_replace('/\|/', ' · ', $ann); ?>
 <?php if ($mode === 'home'): ?><div class="ann"><?= e($ann) ?></div><?php endif; ?>
 <header class="hdr"><div class="hdr-wrap">
@@ -491,6 +492,7 @@ function store_cart_sheet() {
   <form method="post" action="<?= e(base_url('catalog.php')) ?>" data-checkout>
     <?= csrf_field() ?>
     <input type="hidden" name="do" value="order"><input type="hidden" name="cart_json" data-cart-json><input type="hidden" name="ads_ok" value=""><input type="text" name="website" value="" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
+    <div class="subt" data-ship-rows hidden><span>Products</span><span data-cart-goods></span><span data-ship-lab></span><span data-ship-amt></span></div>
     <div class="tot"><span>Total</span><span data-cart-total>₹0</span></div>
     <div class="field"><label for="co_n">Your name *</label><input id="co_n" name="customer_name" required minlength="2" maxlength="120" autocomplete="name" value="<?= e($pre['name']) ?>"></div>
     <div class="field"><label for="co_m">Mobile (WhatsApp) *</label><input id="co_m" name="mobile" type="tel" inputmode="numeric" required pattern="[0-9+ ]{10,15}" autocomplete="tel" value="<?= e($pre['mobile']) ?>"></div>
@@ -506,7 +508,7 @@ function store_cart_sheet() {
       <?php if ($cu && !$da): ?><label class="chip" style="margin-bottom:12px"><input type="checkbox" name="save_addr" value="1" checked> Save this address to my account</label><?php endif; ?>
     </div>
     <p class="muted" data-pickup hidden style="font-size:13px;margin:-4px 0 12px">Pick up at: <?= e($pickup) ?></p>
-    <div class="field"><label for="co_pay">Payment</label><select id="co_pay" name="pay_method"><option>UPI</option><option>Cash on delivery / at shop</option><option>Bank transfer</option></select></div>
+    <div class="field"><label for="co_pay">Payment</label><select id="co_pay" name="pay_method"><option>UPI</option><?php if (store_rzp_ready()): ?><option><?= e(STORE_PAY_ONLINE) ?></option><?php endif; ?><option>Cash on delivery / at shop</option><option>Bank transfer</option></select></div>
     <div class="field"><label for="co_o">Order notes</label><input id="co_o" name="order_notes" placeholder="Anything we should know"></div>
     <button class="btn block" type="submit"><?= store_icon('check') ?>Place Order</button>
     <?php if ($c['wa']): ?><button class="btn wa block" type="button" data-wa-order style="margin-top:8px"><?= store_icon('wa') ?>Order on WhatsApp instead</button><?php endif; ?>
@@ -575,7 +577,7 @@ function store_tail($active = 'home', $index = null) {
     if ($c['wa']): ?><a class="fab-wa" href="https://wa.me/<?= e($c['wa']) ?>?text=<?= rawurlencode('Hello ' . $c['app'] . '!') ?>" target="_blank" rel="noopener" aria-label="WhatsApp"><?= store_icon('wa') ?></a><?php endif; ?>
 <div class="toast" data-toast role="status"></div>
 <script>window.AKC = <?= json_encode(['wa' => $c['wa'], 'app' => $c['app']] + store_track_ids() + ['ev' => store_track_private() ? [] : store_track_event(), 'priv' => store_track_private(), 'privacy' => base_url('privacy.php'), 'vt' => current_user() ? '' : site_visit_token(), 'base' => base_url(''), 'idx' => base_url('catalog.php?index=1'),
-    'syn' => store_synonyms(), 'csrf' => csrf_token(), 'admin' => $c['admin'], 'place' => shop_city(), 'cust' => (bool)$c['cust']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    'ship' => store_ship_india() ? store_ship_charge() : null, 'syn' => store_synonyms(), 'csrf' => csrf_token(), 'admin' => $c['admin'], 'place' => shop_city(), 'cust' => (bool)$c['cust']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
 <?php if ($index !== null): ?>window.AKC_IDX = <?= json_encode($index, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;<?php endif; ?></script>
 <script src="<?= e(base_url('assets/store.js')) ?>?v=<?= asset_v('store.js') ?>" defer></script>
 <?php }

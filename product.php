@@ -112,7 +112,7 @@ if (trim((string)$it['description']) === '') $desc = strtok(ic_description($it),
 $ld = ['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $it['name'], 'description' => mb_substr($desc, 0, 400),
        'image' => $it['photo'] ? [base_url($it['photo'])] : [], 'sku' => (string)($it['barcode'] ?: 'AKC-' . $it['id']), 'category' => $it['cat_name'],
        'offers' => ['@type' => 'Offer', 'url' => $purl, 'priceCurrency' => 'INR', 'price' => number_format($dp, 2, '.', ''),
-                    'availability' => $sk === 'out' ? 'https://schema.org/BackOrder' : 'https://schema.org/InStock', 'itemCondition' => 'https://schema.org/' . $cond,
+                    'availability' => $sk === 'out' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock', 'itemCondition' => 'https://schema.org/' . $cond,
                     'seller' => ['@type' => 'Organization', 'name' => $c['app']]]];
 if ($it['brand']) $ld['brand'] = ['@type' => 'Brand', 'name' => $it['brand']];
 if ($it['model']) $ld['mpn'] = $it['model'];

@@ -44,11 +44,6 @@ if (strlen($waShop) < 12) $waShop = '';
 $orderOk = false; $orderNew = false;
 // the page after an order is saved. It is opened by a redirect, so a reload shows it again and does not order again;
 // the order is reported (and the cart emptied) only the first time
-if (get('placed') !== '' && !empty($_SESSION['akc_placed'])) {
-    $orderOk = $_SESSION['akc_placed']['no']; $orderNew = !empty($_SESSION['akc_placed']['new']);
-    if ($orderNew) store_track_event('purchase', $_SESSION['akc_placed']['items'], $_SESSION['akc_placed']['total'], ['id' => store_track_order_key($_SESSION['akc_placed']['id']), 'no' => $orderOk]);
-    $_SESSION['akc_placed'] = ['no' => $orderOk];
-}
 
 // ---------- daily unique visitors (guests only, one row per person/day) ----------
 site_visit_track('catalog');
@@ -111,7 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'track') {
         $_SESSION['akc_track'][] = time();
         $m10 = substr(preg_replace('/\D/', '', post('tmobile')), -10);
         $ono = strtoupper(trim(post('torder')));
-        $trackRes = strlen($m10) === 10 && $ono !== '' ? row("SELECT order_no, status, total, created_at, items_json, address FROM web_orders WHERE order_no = ? AND RIGHT(REPLACE(REPLACE(mobile, ' ', ''), '+', ''), 10) = ?", [$ono, $m10]) : null;
+        $trackRes = strlen($m10) === 10 && $ono !== '' ? row("SELECT * FROM web_orders WHERE order_no = ? AND RIGHT(REPLACE(REPLACE(mobile, ' ', ''), '+', ''), 10) = ?", [$ono, $m10]) : null;
         if (!$trackRes) $trackErr = 'No order found with that number and mobile. Check both and try again.';
     }
 }
@@ -130,6 +125,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($scRes = sc_handle_post())) {
     redirect($scRes[2]);
 }
 $cust = sc_current();
+
+require_once __DIR__ . '/includes/store_order.php';
+// the order just placed in this browser: its page is opened by a redirect, so a reload shows it again and does not order again
+$placed = !empty($_SESSION['akc_placed']['id']) ? row('SELECT * FROM web_orders WHERE id = ?', [(int)$_SESSION['akc_placed']['id']]) : null;
+
+// ---------- pay online for that order: open it at Razorpay, or ask whether Razorpay's webhook has marked it paid ----------
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array(post('do'), ['pay', 'paid'], true)) {
+    session_write_close();   // the page must not wait for this
+    header('Content-Type: application/json');
+    if (!$placed) exit(json_encode(['ok' => false, 'error' => 'Please open your order again.']));
+    if (post('do') === 'paid' || !empty($placed['paid_at'])) exit(json_encode(['ok' => true, 'paid' => !empty($placed['paid_at'])]));
+    [$rid, $payErr] = api_rate_ok('web_pay:' . client_ip(), 20, 3600) ? store_rzp_order($placed) : ['', 'Too many tries — please wait a little, or pay when we call you.'];
+    exit(json_encode($rid === '' ? ['ok' => false, 'error' => $payErr] : ['ok' => true, 'key' => setting('razorpay_key_id'), 'order' => $rid, 'no' => $placed['order_no'], 'amount' => (int)round($placed['total'] * 100),
+        'prefill' => ['name' => $placed['customer_name'], 'contact' => '+91' . $placed['mobile'], 'email' => (string)($cust['email'] ?? '')]]));
+}
 
 // ---------- place order ----------
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'order') {
@@ -164,17 +174,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'order') {
             $tracked[] = store_track_item($it, $unit, $qty);
         }
         if ($clean) {
+            $goods = round($total, 2);
+            $fulfil = post('fulfil') === 'Shop pickup' ? 'Shop pickup' : 'Home delivery';
+            [$ship, $total] = store_order_money($goods, $fulfil);   // the courier charge, never taken from the browser
+            if ($ship > 0) $itemsTxt .= 'Courier charge = ₹' . money($ship) . "\n";
             $refCode = strtoupper(trim($_COOKIE['akc_ref'] ?? ''));
             $referrer = $refCode !== '' ? row('SELECT * FROM referrers WHERE code = ? AND is_active = 1', [$refCode]) : null;
-            $fulfil = post('fulfil') === 'Shop pickup' ? 'Shop pickup' : 'Home delivery';
             $addr = $fulfil === 'Shop pickup' ? 'Shop pickup' : implode(', ', array_filter(array_map('trim', [post('address'), post('area'), post('pincode')])));
-            $pay = in_array(post('pay_method'), ['UPI', 'Cash on delivery / at shop', 'Bank transfer'], true) ? post('pay_method') : '';
+            $addr = mb_substr($addr, 0, 255);
+            $pay = in_array(post('pay_method'), array_merge(['UPI', 'Cash on delivery / at shop', 'Bank transfer'], store_rzp_ready() ? [STORE_PAY_ONLINE] : []), true) ? post('pay_method') : '';
             $notes = trim($fulfil . ($pay !== '' ? ' · Pay: ' . $pay : '') . (trim(post('order_notes')) !== '' ? ' · ' . trim(post('order_notes')) : ''));
+            $notes = mb_substr($notes, 0, 255);
             q('INSERT INTO web_orders (customer_name, mobile, address, notes, items_json, total, ref_code, web_account_id) VALUES (?,?,?,?,?,?,?,?)',
               [$name, $mobile, $addr, $notes, json_encode($clean, JSON_UNESCAPED_UNICODE), $total, $referrer ? $referrer['code'] : null,
                $webAcct ? (int)$webAcct['id'] : null]);
             $oid = insert_id();
             q('UPDATE web_orders SET order_no = ? WHERE id = ?', [doc_no('WEB', $oid), $oid]);
+            if (store_order_v108()) q('UPDATE web_orders SET ship_charge = ? WHERE id = ?', [$ship, $oid]);
             if ($cust) {   // a logged-in customer: the order is on their account; the address can be kept for next time
                 q('UPDATE web_orders SET store_customer_id = ? WHERE id = ?', [(int)$cust['id'], $oid]);
                 if (post('save_addr') && $fulfil !== 'Shop pickup' && trim(post('address')) !== ''
@@ -189,11 +205,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'order') {
             // into an approved (payable) balance when the shop marks the order
             // completed, and cancels if the order cancels
             if ($referrer) {
-                $comm = round($total * (float)$referrer['commission_pct'] / 100, 2);
+                $comm = round($goods * (float)$referrer['commission_pct'] / 100, 2);   // on the products, not on the courier charge
                 q('INSERT INTO referral_earnings (referrer_id, web_order_id, order_no, order_total, commission) VALUES (?,?,?,?,?)',
-                  [$referrer['id'], $oid, doc_no('WEB', $oid), $total, $comm]);
+                  [$referrer['id'], $oid, doc_no('WEB', $oid), $goods, $comm]);
                 if ($referrer['mobile']) {
-                    send_whatsapp($referrer['mobile'], "🎉 *" . setting('app_name', 'AK Computer') . "*\n\nA new order has come through your link!\nOrder: " . doc_no('WEB', $oid) . " · ₹" . money($total) .
+                    send_whatsapp($referrer['mobile'], "🎉 *" . setting('app_name', 'AK Computer') . "*\n\nA new order has come through your link!\nOrder: " . doc_no('WEB', $oid) . " · ₹" . money($goods) .
                         "\nYour commission: *Rs " . money($comm) . "* (credited once the order is completed)\n\nStatus: " . base_url('referral.php?t=' . $referrer['token']));
                 }
             }
@@ -204,11 +220,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'order') {
                 ]));
             }
             // Meta hears of the order from the server too - only when the visitor accepted the ads cookies
-            if (post('ads_ok') === '1') store_capi_queue(store_capi_payload($oid, doc_no('WEB', $oid), $tracked, $total, $mobile, (string)($cust['email'] ?? ''), (string)($_SERVER['HTTP_USER_AGENT'] ?? '')));
-            $_SESSION['akc_placed'] = ['no' => doc_no('WEB', $oid), 'id' => $oid, 'items' => $tracked, 'total' => $total, 'new' => 1];
+            if (post('ads_ok') === '1') store_capi_queue(store_capi_payload($oid, doc_no('WEB', $oid), $tracked, $goods, $mobile, (string)($cust['email'] ?? ''), (string)($_SERVER['HTTP_USER_AGENT'] ?? '')));
+            $_SESSION['akc_placed'] = ['id' => $oid, 'items' => $tracked, 'new' => 1];
             redirect('catalog.php?placed=1');
         }
     }
+}
+$orderNew = false;
+if (get('placed') !== '' && $placed) {
+    $orderOk = $placed['order_no'];
+    $orderNew = !empty($_SESSION['akc_placed']['new']);   // only the first time: empty the cart, open the payment, report the order
+    if ($orderNew) store_track_event('purchase', $_SESSION['akc_placed']['items'], $placed['total'] - ($placed['ship_charge'] ?? 0),   // the products' value: the courier charge is not a sale
+        ['id' => store_track_order_key($placed['id']), 'no' => $orderOk, 'ship' => (float)($placed['ship_charge'] ?? 0)]);
+    unset($_SESSION['akc_placed']['new']);
 }
 
 // ===========================================================================
@@ -282,8 +306,9 @@ if ($bannerLines !== '') {
         $slides[] = ['k' => $c['app'], 't' => $pp[0], 'em' => '', 'p' => $pp[1] ?? '', 'img' => $topPhoto('/' . preg_quote(strtok($pp[0], ' '), '/') . '/i') ?: $anyPhoto, 'cta' => [[$pp[5] ?? '' ?: 'catalog.php?view=all', 'Shop Now']]];
     }
 } elseif ($ownShop) {
-    $slides[] = ['k' => $c['app'] . ' · ' . (shop_city() ?: 'Dwarka'), 't' => 'Your Trusted', 'em' => 'Technology Store in ' . (shop_city() ?: 'Dwarka'),
-                 'p' => 'Computer, Laptop, CCTV & Networking products — genuine products, warranty and fast local service.',
+    $heroCity = shop_city() ?: 'Dwarka'; $allIndia = store_ship_india();
+    $slides[] = ['k' => $c['app'] . ' · ' . $heroCity, 't' => $allIndia ? "Technology Store in $heroCity," : 'Your Trusted', 'em' => $allIndia ? 'Delivering All Over India' : "Technology Store in $heroCity",
+                 'p' => 'Computer, Laptop, CCTV & Networking products — genuine products, warranty and ' . ($allIndia ? 'courier delivery all over India.' : 'fast local service.'),
                  'img' => $topPhoto('/dome|bullet|ptz|camera(?!.*card)/i') ?: $anyPhoto, 'cta' => [['catalog.php?view=all', 'Shop Now'], [$secGroup ? store_group_url($secGroup) : 'catalog.php?view=all&q=cctv', 'Explore CCTV']], 'wa' => true];
     if ($p = $topPhoto('/dome|bullet|ptz|camera(?!.*card)/i')) $slides[] = ['k' => 'CCTV installation', 't' => 'Secure your home & business with', 'em' => 'CCTV Solutions', 'p' => 'HD & IP cameras, DVR / NVR, wiring and phone live-view — set up by our own team.',
                  'img' => $topPhoto('/bullet|nvr|dvr/i') ?: $p, 'feat' => true, 'cta' => [[$secGroup ? store_group_url($secGroup) : 'catalog.php?view=all&q=cctv', 'Shop CCTV'], [seo_service_url('cctv-installation'), 'Free site visit']]];
@@ -400,6 +425,9 @@ $tileHtml = function ($t) { ?>
       <?= store_icon('check') ?>
       <h3>Order received — <?= e($orderOk) ?></h3>
       <p>Thank you! We will confirm it on WhatsApp or a call shortly.</p>
+      <?php [$pk, $pt] = store_order_paid_line($placed); $canPay = $pk === 'wait' && $placed['status'] !== 'cancelled' && store_rzp_ready(); ?>
+      <div style="text-align:left;margin:12px 0"><?= store_order_lines_html($placed) ?></div>
+      <?php if ($canPay): ?><button class="btn block" type="button" data-pay<?= $orderNew ? ' data-auto' : '' ?>><?= store_icon('check') ?>Pay ₹<?= money($placed['total']) ?> online</button><p class="muted" data-pay-msg aria-live="polite" style="font-size:13px;margin:8px 0 12px">Card, UPI or net banking. Your order is saved — you can also pay when we call you.</p><?php endif; ?>
       <a class="btn" href="catalog.php">Continue shopping</a>
       <?php if ($c['wa']): ?><a class="btn wa" style="margin-top:8px" href="https://wa.me/<?= e($c['wa']) ?>?text=<?= rawurlencode('Hello! I just placed order ' . $orderOk . ' on the website.') ?>" target="_blank" rel="noopener"><?= store_icon('wa') ?>Message us about it</a><?php endif; ?>
     </div>
@@ -448,12 +476,11 @@ $tileHtml = function ($t) { ?>
     <?php elseif ($authTab === 'customer'): sc_auth_body($scA, (string)get('step')); ?>
     <?php elseif ($authTab === 'track'): ?>
       <?php if ($trackErr !== ''): ?><p class="note bad" style="margin-bottom:12px"><?= e($trackErr) ?></p><?php endif; ?>
-      <?php if ($trackRes): $tItems = json_decode((string)$trackRes['items_json'], true) ?: []; ?>
+      <?php if ($trackRes): ?>
       <div class="panel" style="margin-bottom:14px">
         <div style="display:flex;justify-content:space-between;align-items:center"><b><?= e($trackRes['order_no']) ?></b><span class="stkbox <?= in_array($trackRes['status'], ['completed', 'delivered'], true) ? 'in' : ($trackRes['status'] === 'cancelled' ? 'out' : 'ord') ?>"><?= e(ucfirst((string)$trackRes['status'] ?: 'Received')) ?></span></div>
         <p class="muted" style="font-size:13px;margin-top:4px">Placed <?= dmy($trackRes['created_at']) ?> · <?= e($trackRes['address']) ?></p>
-        <?php foreach ($tItems as $ti): ?><div class="cl" style="grid-template-columns:1fr auto;padding:8px 0"><span class="n"><?= e($ti['name'] ?? '') ?> × <?= (int)($ti['qty'] ?? 1) ?></span><b>₹<?= money($ti['total'] ?? 0) ?></b></div><?php endforeach; ?>
-        <div class="tot"><span>Total</span><span>₹<?= money($trackRes['total']) ?></span></div>
+        <?= store_order_lines_html($trackRes) ?>
       </div>
       <?php endif; ?>
       <form method="post" action="catalog.php?view=account&amp;tab=track"><?= csrf_field() ?><input type="hidden" name="do" value="track">
@@ -665,7 +692,7 @@ $tileHtml = function ($t) { ?>
 
   <?php if ($ownShop): ?>
   <section class="sec" style="margin-top:12px"><div class="trust4">
-    <div><?= store_icon('truck') ?>Fast delivery<br>in <?= e($city) ?></div>
+    <div><?= store_icon('truck') ?><?= store_ship_india() ? 'All India delivery<br>by courier' : 'Fast delivery<br>in ' . e($city) ?></div>
     <div><?= store_icon('shield') ?>100% genuine<br>products</div>
     <div><?= store_icon('tool') ?>Expert support<br>&amp; installation</div>
     <div><?= store_icon('check') ?>Warranty<br>&amp; service</div>

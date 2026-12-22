@@ -154,7 +154,7 @@ function ak_earn_web_order(array $o) {
     $items = array_map(fn($l) => ['code' => ak_earn_item_code($l['id'] ?? 0), 'qty' => (int)($l['qty'] ?? 1), 'price' => round((float)($l['price'] ?? 0), 2)], $lines);
     return [
         'id' => (string)($o['order_no'] ?: doc_no('WEB', $o['id'])),
-        'amount' => round((float)$o['total'], 2),
+        'amount' => round((float)$o['total'] - (float)($o['ship_charge'] ?? 0), 2),   // the goods, not the courier charge
         'code' => ak_earn_order_code($lines),
         'name' => (string)$o['customer_name'],
         'mobile' => mobile10($o['mobile']),

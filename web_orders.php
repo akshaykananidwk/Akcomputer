@@ -2,6 +2,7 @@
 // Website orders admin - orders placed from catalog.php
 require_once __DIR__ . '/includes/init.php';
 require_perm('weborders.view');
+require_once __DIR__ . '/includes/store_order.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'status') {
     require_perm('weborders.edit');
@@ -50,8 +51,10 @@ include __DIR__ . '/includes/header.php';
     <?php foreach ($oi as $it): ?>
     <tr><td><?= e($it['name']) ?></td><td class="num"><?= (int)$it['qty'] ?> × <?= money($it['price']) ?></td><td class="num">₹<?= money($it['total']) ?></td></tr>
     <?php endforeach; ?>
+    <?php if ((float)($o['ship_charge'] ?? 0) > 0): ?><tr><td>🚚 Courier charge</td><td></td><td class="num">₹<?= money($o['ship_charge']) ?></td></tr><?php endif; ?>
     <tr><td><strong>Total</strong></td><td></td><td class="num"><strong>₹<?= money($o['total']) ?></strong></td></tr>
   </table>
+  <?php [$pk, $pt] = store_order_paid_line($o); if ($pk): ?><p class="mt"><span class="badge <?= $pk === 'ok' ? 'badge-ok' : 'badge-warn' ?>">💳 <?= e($pt) ?></span><?= $pk === 'ok' ? ' <span class="muted" style="font-size:12px">Razorpay ' . e($o['rzp_payment_id']) . '</span>' : '' ?></p><?php endif; ?>
   <?php if (can('weborders.edit')): ?>
   <form method="post" class="filterbar mt">
     <?= csrf_field() ?>

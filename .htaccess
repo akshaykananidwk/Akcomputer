@@ -38,7 +38,7 @@ ErrorDocument 404 /404.php
   Header always set X-Content-Type-Options "nosniff"
   Header always set X-Frame-Options "SAMEORIGIN"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
-  Header always set Permissions-Policy "geolocation=(self), microphone=(), payment=()"
+  Header always set Permissions-Policy "geolocation=(self), microphone=(), payment=(self \"https://api.razorpay.com\" \"https://checkout.razorpay.com\")"
   # HSTS only on HTTPS responses (harmless on http, browsers ignore it there)
   Header always set Strict-Transport-Security "max-age=15552000" env=HTTPS
   # uploaded files are never rendered as a document in our origin
