@@ -808,6 +808,29 @@ function bank_account_balance($bankId) {
       FROM bank_accounts b WHERE b.id = ?", [$bid]);
 }
 
+/** Everything that took money OUT of one bank account between two dates -
+ *  expenses, payments to parties, cash withdrawn / transfers - newest first, in
+ *  the shape of the expense list, so it can be checked against the bank's own
+ *  statement. The same entries bank_account_balance() takes off. */
+function bank_out_rows($bankId, $from, $to, $limit = 0) {
+    $b = (int)$bankId;
+    return all("SELECT z.*, u.name by_name FROM (
+        SELECT 'expense' kind, id, exp_date, category, amount, mode, bank_account_id, notes, created_by, created_at, NULL ref_type, NULL ref_id, NULL party_id
+          FROM expenses WHERE bank_account_id = $b AND exp_date BETWEEN ? AND ?
+        UNION ALL
+        SELECT 'payment', p.id, p.pay_date, IF(pt.name IS NULL, 'Payment out', CONCAT('Paid to ', pt.name)), p.amount, p.mode, p.bank_account_id, p.notes, p.created_by, p.created_at, p.ref_type, p.ref_id, p.party_id
+          FROM payments p LEFT JOIN parties pt ON pt.id = p.party_id
+         WHERE p.bank_account_id = $b AND p.direction = 'out' AND p.pay_date BETWEEN ? AND ?
+        UNION ALL
+        SELECT 'transfer', t.id, t.txn_date, CASE t.txn_type WHEN 'bank_to_cash' THEN 'Cash withdrawn' WHEN 'bank_to_bank' THEN CONCAT('Transfer to ', COALESCE(tb.account_name, 'bank')) ELSE 'Balance adjusted (less)' END,
+               t.amount, 'transfer', $b, t.notes, t.created_by, t.created_at, NULL, NULL, NULL
+          FROM money_transfers t LEFT JOIN bank_accounts tb ON tb.id = t.to_bank_id
+         WHERE t.status = 'done' AND t.txn_date BETWEEN ? AND ?
+           AND ((t.from_bank_id = $b AND t.txn_type IN ('bank_to_cash','bank_to_bank')) OR (t.to_bank_id = $b AND t.txn_type = 'bank_adjust' AND t.adjust_dir = 'reduce'))
+      ) z LEFT JOIN users u ON u.id = z.created_by ORDER BY z.exp_date DESC, z.created_at DESC, z.id DESC" . ($limit ? ' LIMIT ' . (int)$limit : ''),
+      [$from, $to, $from, $to, $from, $to]);
+}
+
 /** Unpaid amount on walk-in bills (no party attached) - can't be collected
  *  via Payment-In (there's no party to pick); shown separately so totals
  *  stay honest instead of silently disagreeing across pages. */
