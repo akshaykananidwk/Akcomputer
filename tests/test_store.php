@@ -181,7 +181,7 @@ $cfS = file_get_contents(__DIR__ . '/../catalog_feed.php');
 t_ok('"no identifier" is said only when there is no brand, model or barcode', strpos($cfS, "\$brand . \$gtin . \$mpn === '' ? '<g:identifier_exists>no") !== false);
 
 t_group('Online store: home page says where the shop is and where it delivers');
-t_ok('all-India on: shop in the town, delivers all over India; off: as before', strpos($catSrc, "\$allIndia ? \"Technology Store in \$heroCity,\" : 'Your Trusted'") !== false && strpos($catSrc, "'Delivering All Over India'") !== false && strpos($catSrc, "'All India delivery<br>by courier' : 'Fast delivery<br>in '") !== false);
+t_ok('all-India on: shop in the town, delivers all over India; off: as before', strpos($catSrc, "\$allIndia ? 'Technology Store in ' . shop_place() . ',' : 'Your Trusted'") !== false && strpos($catSrc, "'Delivering All Over India'") !== false && strpos($catSrc, "'All India delivery<br>by courier' : 'Fast delivery<br>in '") !== false);
 
 t_group('Online store: free home delivery by PIN code (website and app, one rule)');
 $keepS = []; foreach (['store_ship_india', 'store_ship_charge', 'store_free_pins'] as $k) $keepS[$k] = setting($k);

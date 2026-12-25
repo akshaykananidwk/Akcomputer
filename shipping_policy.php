@@ -55,7 +55,7 @@ $page = [
 </head>
 <body>
 <?= seo_public_header('Shipping &amp; Returns') ?>
-<div class="crumbs"><a href="<?= e(base_url('catalog.php')) ?>">Store</a> › Shipping &amp; Returns</div>
+<div class="crumbs"><a href="<?= e(store_home_url()) ?>">Store</a> › Shipping &amp; Returns</div>
 <div class="swrap">
   <div class="scard">
     <h1>🚚 Shipping &amp; Returns</h1>

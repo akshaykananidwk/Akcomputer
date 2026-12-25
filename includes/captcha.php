@@ -60,9 +60,9 @@ function captcha_field($form) {
         $pic = '<b style="font-size:20px;letter-spacing:2px">' . e(captcha_new($form)) . ' = ?</b>';
         $lab = 'Answer the sum';
     }
-    return '<div class="field cap" style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px"><label>Security check — ' . $lab . '</label>'
+    return '<div class="field cap" style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px"><label for="cap_' . e($form) . '">Security check — ' . $lab . '</label>'
          . '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' . $pic . '</div>'
-         . '<input type="text" name="captcha" required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" inputmode="' . (captcha_gd() ? 'text' : 'numeric') . '" placeholder="' . (captcha_gd() ? 'e.g. K7M2P' : 'e.g. 11') . '">'
+         . '<input type="text" id="cap_' . e($form) . '" name="captcha" required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" inputmode="' . (captcha_gd() ? 'text' : 'numeric') . '" placeholder="' . (captcha_gd() ? 'e.g. K7M2P' : 'e.g. 11') . '">'
          . $trap . '</div>';
 }
 

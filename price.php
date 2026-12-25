@@ -70,7 +70,7 @@ $faqs = [
     'category' => $it['cat_name'],
     'offers' => ['@type' => 'Offer', 'url' => $purl, 'priceCurrency' => 'INR', 'price' => (string)$dp,
                  'availability' => $inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-                 'seller' => ['@type' => 'Organization', 'name' => $app_name]],
+                 'seller' => ['@id' => seo_store_id()]],
 ]) ?>
 <?= seo_faq_jsonld($faqs) ?>
 <?= seo_breadcrumbs([[$app_name, base_url('catalog.php')],
@@ -86,7 +86,7 @@ $faqs = [
 </head>
 <body>
 <?= seo_public_header('Price') ?>
-<div class="crumbs"><a href="<?= e(base_url('catalog.php')) ?>">Store</a> ›
+<div class="crumbs"><a href="<?= e(store_home_url()) ?>">Store</a> ›
   <?php if ($it['cat_name']): ?><a href="<?= e(seo_cat_url($it['cat_name'])) ?>"><?= e($it['cat_name']) ?></a> ›<?php endif; ?>
   <?= e($it['name']) ?> Price</div>
 

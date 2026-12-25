@@ -492,7 +492,7 @@ details.panel > summary::-webkit-details-marker { display: none; }
 .scard a { color: var(--brand); font-weight: 600; }
 .crumbs { font-size: 12.5px; color: var(--muted); max-width: 1100px; margin: 12px auto 0; padding: 0 14px; }
 .crumbs a { color: var(--brand); font-weight: 600; }
-.chips a:not(.chip) { flex: none; display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-size: 13.5px; font-weight: 600; white-space: nowrap; color: var(--text); }
+.chips a:not(.chip), .chips > span:not(.chip) { flex: none; display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-size: 13.5px; font-weight: 600; white-space: nowrap; color: var(--text); }
 .chips a:not(.chip):hover { background: var(--brand); border-color: var(--brand); color: #fff; }
 .scard .chips { flex-wrap: wrap; }
 .pgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
@@ -630,3 +630,6 @@ details.panel > summary::-webkit-details-marker { display: none; }
 @media (min-width: 960px) and (max-width: 1440px) { .dnav a { padding: 8px 8px; font-size: 13px; } .dnav a.bybrand { margin-right: 4px; } }
 @media (min-width: 960px) and (max-width: 1180px) { .hdr-in .hbtn .lbl { display: none; } }
 @media (min-width: 1280px) { .dnav .wrap { padding-left: 24px; padding-right: 24px; } }
+/* SEO audit: a smaller cookie card on phones so the price and Add to Cart stay visible; images in view only shimmer */
+@media (max-width: 600px) { .cookie { padding: 10px 12px; gap: 6px; font-size: 12.5px; line-height: 1.4; } .cookie .btn { height: 34px; padding: 0 14px; } }
+.pc .im img, .pl .im img { animation-iteration-count: 3; }

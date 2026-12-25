@@ -244,6 +244,20 @@ $items = store_items();
 $groups = store_groups($items);
 $ownShop = $c['own'];
 $view = get('view');
+// one address per page for Google: the bare /catalog.php or /index.php is the home page (/), and a list of one
+// main category or one category is its own /c/ page - sent there for good (301). Staff keep catalog.php.
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && !current_user()) {
+    $reqPath = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+    $qs = $_GET; $srcQs = http_build_query(store_src_clean($qs));
+    if (preg_match('#/(catalog|index)\.php$#', $reqPath) && !array_diff_key($qs, store_src_clean($qs))) {
+        header('Location: ' . base_url('') . '/' . ($srcQs !== '' ? '?' . $srcQs : ''), true, 301); exit;
+    }
+    $rest = array_diff_key($qs, array_flip(['view', 'g', 'cat']), store_src_clean($qs));
+    if (($qs['view'] ?? '') === 'all' && !$rest && (($qs['g'] ?? '') !== '' || ($qs['cat'] ?? '') !== '')) {
+        $toName = (string)(($qs['cat'] ?? '') !== '' ? $qs['cat'] : $qs['g']);
+        if (seo_slug($toName) !== '') { header('Location: ' . seo_cat_url($toName) . ($srcQs !== '' ? '?' . $srcQs : ''), true, 301); exit; }
+    }
+}
 if (!in_array($view, ['all', 'cats', 'brands', 'wish', 'account'], true)) $view = '';
 // Account: customer (default), dealer B2B, or tracking a guest order
 $authTab = (get('dlogin') === '1' || get('dregister') === '1' || !empty($wloginError) || !empty($wregError) || $wregDone || get('tab') === 'dealer') ? 'dealer'
@@ -308,7 +322,7 @@ if ($bannerLines !== '') {
     }
 } elseif ($ownShop) {
     $heroCity = shop_city() ?: 'Dwarka'; $allIndia = store_ship_india();
-    $slides[] = ['k' => $c['app'] . ' · ' . $heroCity, 't' => $allIndia ? "Technology Store in $heroCity," : 'Your Trusted', 'em' => $allIndia ? 'Delivering All Over India' : "Technology Store in $heroCity",
+    $slides[] = ['k' => $c['app'] . ' · ' . $heroCity, 't' => $allIndia ? 'Technology Store in ' . shop_place() . ',' : 'Your Trusted', 'em' => $allIndia ? 'Delivering All Over India' : 'Technology Store in ' . shop_place(),
                  'p' => 'Computer, Laptop, CCTV & Networking products — genuine products, warranty and ' . ($allIndia ? 'courier delivery all over India.' : 'fast local service.'),
                  'img' => $topPhoto('/dome|bullet|ptz|camera(?!.*card)/i') ?: $anyPhoto, 'cta' => [['catalog.php?view=all', 'Shop Now'], [$secGroup ? store_group_url($secGroup) : 'catalog.php?view=all&q=cctv', 'Explore CCTV']], 'wa' => true];
     if ($p = $topPhoto('/dome|bullet|ptz|camera(?!.*card)/i')) $slides[] = ['k' => 'CCTV installation', 't' => 'Secure your home & business with', 'em' => 'CCTV Solutions', 'p' => 'HD & IP cameras, DVR / NVR, wiring and phone live-view — set up by our own team.',
@@ -383,10 +397,10 @@ $qsKeep = fn(array $set) => 'catalog.php?' . http_build_query(array_filter(array
 // ---------- titles, canonical, robots ----------
 $city = shop_city() ?: 'Dwarka';
 $metaDesc = $ownShop
-    ? $c['app'] . ', ' . $city . ': ' . count($items) . '+ products with today\'s price & stock – CCTV cameras, laptops, printers, networking. CCTV installation & repairs. Order on WhatsApp or visit the shop.'
+    ? 'Computer, laptop, CCTV, printer and networking shop in ' . shop_place() . '. Prices and stock online, CCTV installation and repairs, WhatsApp orders.'
     : $c['app'] . ' — ' . ucfirst(shop_trade()) . (shop_place() !== '' ? ' in ' . shop_place() : '') . '. ' . count($items) . '+ products online — order on WhatsApp.';
 // short enough that Google shows all of it; the shop's name + town first (people search "ak computer")
-$title = $ownShop ? $c['app'] . ' ' . $city . ' – Computer, Laptop & CCTV Shop | Price List' : $c['app'] . ' — ' . ucfirst(shop_trade()) . (shop_place() !== '' ? ', ' . shop_place() : '');
+$title = $ownShop ? $c['app'] . ', ' . $city . ' (' . (setting('shop_state', 'Gujarat') ?: 'Gujarat') . '): Computer, Laptop & CCTV Shop' : $c['app'] . ' — ' . ucfirst(shop_trade()) . (shop_place() !== '' ? ', ' . shop_place() : '');
 $canon = base_url('') . '/'; $robots = '';
 $hdrMode = 'home'; $hdrTitle = '';
 if ($view === 'all') {
@@ -399,6 +413,7 @@ if ($view === 'all') {
     // one main category, nothing else picked: its own page (/c/laptop) is the one Google should keep
     if ($fG !== '' && $fCat === '' && $fBrand === '' && $fQ === '' && seo_slug($fG) !== '' && in_array($fG, array_column(store_groups(store_items()), 'name'), true)) $canon = seo_cat_url($fG);
     if ($fQ !== '' || $fBrand !== '' || $fStock || $fSort !== 'popular' || $fMin || $fMax || $page > 1 || $fCat !== '' || $fx) $robots = 'noindex, follow';
+    if ($robots !== '') $canon = '';   // a noindexed filter view does not also point its canonical somewhere else
 } elseif ($view === 'brands') { $hdrMode = 'back'; $hdrTitle = 'Shop By Brand'; $title = 'Shop By Brand | ' . $c['app'] . ' ' . $city; $canon = base_url('catalog.php?view=brands');
 } elseif ($view === 'cats') { $hdrMode = 'back'; $hdrTitle = 'All Categories'; $title = 'All Categories | ' . $c['app'] . ' ' . $city; $canon = base_url('catalog.php?view=cats'); }
 elseif ($view === 'wish') { $hdrMode = 'back'; $hdrTitle = 'Wishlist'; $title = 'My Wishlist | ' . $c['app']; $robots = 'noindex'; $canon = ''; }
@@ -408,8 +423,7 @@ store_track_private(!$orderOk && ($view === 'account' || $acctMode !== '') || pr
 if ($view === 'all' && $fQ !== '' && $page === 1) store_track_event('search', array_map(fn($i) => store_track_item($i, dealer_price($i['selling_price'], $c['pct'])), array_slice($list, 0, 10)), 0, ['s' => mb_substr($fQ, 0, 80), 'once' => 's:' . mb_strtolower($fQ)]);
 if ($authView || $orderOk) { $robots = 'noindex'; $hdrMode = 'back'; $hdrTitle = $orderOk ? 'Order placed' : 'Account'; }
 
-$ld = seo_localbusiness_jsonld() . seo_jsonld(['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => $c['app'], 'url' => base_url('') . '/',
-      'potentialAction' => ['@type' => 'SearchAction', 'target' => base_url('catalog.php?view=all&q={search_term_string}'), 'query-input' => 'required name=search_term_string']]);
+$ld = seo_localbusiness_jsonld();
 if ($view === '' && $faqs) $ld .= seo_faq_jsonld(array_combine(array_column($faqs, 0), array_column($faqs, 1)));
 store_head($title, $metaDesc, $canon, $ld, $robots);
 if ($orderNew) echo '<script>document.body.dataset.ordered="1"</script>';
@@ -684,7 +698,7 @@ $tileHtml = function ($t) { ?>
             <?php if (!empty($s['wa']) && $c['wa']): ?><a class="btn-g" href="https://wa.me/<?= e($c['wa']) ?>" target="_blank" rel="noopener"><?= store_icon('wa') ?>WhatsApp</a><?php endif; ?>
           </div>
         </div>
-        <div class="pic"><?php if ($s['img']): ?><img src="<?= e(store_img($s['img'], 700)) ?>" alt="" <?= $i ? 'loading="lazy"' : 'fetchpriority="high"' ?>><?php endif; ?></div>
+        <div class="pic"><?php if ($s['img']): $h4 = store_img($s['img'], 400); $h7 = store_img($s['img'], 700); ?><img src="<?= e($h7) ?>"<?= $h4 !== $h7 && strpos($h4, '_w400.webp') !== false ? ' srcset="' . e($h4) . ' 400w, ' . e($h7) . ' 700w" sizes="(max-width: 960px) 40vw, 260px"' : '' ?> alt="" width="300" height="300" decoding="async" <?= $i ? 'loading="lazy"' : 'fetchpriority="high"' ?>><?php endif; ?></div>
       </div>
       <?php endforeach; ?>
     </div>
@@ -697,7 +711,10 @@ $tileHtml = function ($t) { ?>
     <div><?= store_icon('shield') ?>100% genuine<br>products</div>
     <div><?= store_icon('tool') ?>Expert support<br>&amp; installation</div>
     <div><?= store_icon('check') ?>Warranty<br>&amp; service</div>
-  </div></section>
+  </div>
+  <?php $coH = $c['co']; $phH = trim((string)$coH['phone']) ?: ($c['wa'] ? '+' . $c['wa'] : ''); ?>
+  <p class="intro" style="margin:12px 2px 0;font-size:14.5px;line-height:1.6"><?= e($c['app']) ?> is a computer, laptop and CCTV shop<?= trim((string)$coH['address']) !== '' ? ' at ' . e($coH['address']) : ' in ' . e(shop_place()) ?>. We sell computers, parts, printers, networking and CCTV equipment with price and stock shown online, install CCTV and repair laptops, desktops and printers.<?= $phH !== '' ? ' Call or WhatsApp <a href="tel:' . e(phone_e164($phH)) . '" style="font-weight:700">' . e($phH) . '</a>.' : '' ?><?= store_hours_text() !== '' ? ' Open ' . e(store_hours_text()) . '.' : '' ?></p>
+  </section>
   <?php endif; ?>
 
   <?php if ($tiles): ?>
@@ -770,6 +787,8 @@ $tileHtml = function ($t) { ?>
     </div>
   </section>
   <?php endif; ?>
+
+  <?php if ($ownShop): ?><section class="sec" style="max-width:820px"><?= seo_visit_block() ?></section><?php endif; ?>
 
   <?php if ($faqs): ?>
   <section class="sec faq">

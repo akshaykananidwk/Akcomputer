@@ -8,6 +8,11 @@ require_once __DIR__ . '/item_content.php';
 
 function blog_url($it) { return base_url('blog/' . (int)$it['id'] . '/' . (seo_slug(blog_short($it['name'])) ?: 'product') . '-buying-guide'); }
 function blog_index_url() { return base_url('blog'); }
+/** Who wrote the guides: the owner / technician named in Settings, else the shop itself. */
+function blog_author() {
+    $o = trim((string)setting('store_owner', ''));
+    return $o !== '' ? ['@type' => 'Person', 'name' => $o, 'worksFor' => ['@id' => seo_store_id()], 'url' => base_url('about.php')] : seo_store_ref();
+}
 
 /** Short name without the brackets: "CP PLUS 2.4MP Bullet Camera". */
 function blog_short($name) { return trim(preg_replace('/\s+/', ' ', preg_replace('/\s*\([^()]*(\([^()]*\))?[^()]*\)\s*/', ' ', (string)$name))) ?: (string)$name; }
@@ -21,7 +26,7 @@ function blog_tips($kind) {
             'Lens: 2.8mm covers a wider area, 3.6mm is a good all-round choice, 6mm sees further but narrower.'];
     $t = [
         'cam' => $cam,
-        'dvr' => ['Channels: count your cameras and leave 1-2 spare (4, 8 or 16 channel).', 'Camera support: the DVR must support the megapixels of your cameras.', 'Hard disk: pick the size by days of recording you want (1TB is about 2-3 weeks for 4 cameras at 2MP).', 'H.265 compression saves hard disk space.'],
+        'dvr' => ['Channels: count your cameras and leave 1-2 spare (4, 8 or 16 channel).', 'Camera support: the DVR must support the megapixels of your cameras.', 'Hard disk: pick the size by days of recording you want (1TB keeps about 10-20 days for 4 cameras at 2MP, depending on the bitrate - see our recording-days guide).', 'H.265 compression saves hard disk space.'],
         'nvr' => ['Channels: count your IP cameras and leave room to add more.', 'PoE: an NVR with PoE ports powers cameras directly; otherwise use a PoE switch.', 'Resolution: check the NVR supports 4MP / 4K if your cameras are 4MP or more.', 'Hard disk slots: more slots means longer recording.'],
         'surv_hdd' => ['Use a surveillance hard disk (SkyHawk / Purple type) for DVR/NVR: it is made for 24×7 recording.', 'Size: 1TB for a small setup, 2TB-4TB for 8-16 cameras or longer recording.', 'Check your DVR/NVR supports the size you choose.'],
         'cctv_psu' => ['Channels: pick a power supply with at least as many outputs as cameras.', 'Amps: each camera needs about 0.5-1A at 12V; leave some spare.', 'Keep it in a ventilated place, away from water.'],
@@ -67,10 +72,12 @@ function blog_post($it, array $similar = []) {
     $install = in_array($kind, ['cam_hd', 'cam_ip', 'cam_wifi', 'cam_4g', 'dvr', 'nvr', 'router', 'poe', 'switch', 'doorbell', 'lan', 'cctv_cable'], true) && $c['own'];
     $month = date('F Y');
     $p = [];
-    $p['title'] = seo_short_name($it['name'], 40) . ': Buying Guide & Price (' . date('Y') . ') | ' . $brandName;   // the shop's name stays when it fits
-    if (mb_strlen($p['title']) > 72) $p['title'] = seo_short_name($it['name'], 40) . ': Buying Guide & Price | ' . $app;
+    $code = trim((string)($it['model'] ?? ''));
+    if ($code !== '' && stripos($short, $code) === false) $short .= ' ' . $code;   // twin products (NK116 / NK117) get different titles
     $p['h1'] = $short . ': Price, Specifications & Buying Guide';
-    $p['desc'] = mb_substr("$short buying guide by $brandName: price ₹" . money($price) . " ($month), specifications, uses, how it works, what else you need and tips before you buy.", 0, 160);
+    $tail = ': Price & Buying Guide | ' . $app;   // the shop's name stays; the product name is cut at a word to fit about 65 characters
+    $p['title'] = seo_short_name($short, max(24, 65 - mb_strlen($tail))) . $tail;
+    $p['desc'] = seo_fit("$short buying guide by $brandName: price " . seo_inr($price) . " ($month), specifications, uses and what to check before you buy.", 158);
     $sum = $facts ? ic_summary($facts) : '';
     $p['intro'] = "Looking for the $short" . ($brand !== '' && stripos($short, $brand) === false ? " by $brand" : '') . "? At $brandName we sell it at ₹" . money($price)
         . ($sk === 'out' ? ' (available on order)' : '') . '. This guide explains what it is, its specifications, where it is used and what to check before you buy, so you choose the right product the first time.';

@@ -17,7 +17,9 @@ $page = [
     ['Warranty & Service',
      'Products carry the manufacturer/brand warranty as per the brand\'s policy; warranty periods noted on the invoice are for reference. Warranty claims are serviced through the brand\'s authorised process - physical damage, burn, liquid damage and tampered serial numbers are not covered. Our own service/installation work carries a workmanship guarantee as agreed on the job card.'],
     ['Returns & Replacement',
-     'A product found dead-on-arrival or not as billed should be reported within 48 hours with the original invoice and packaging - we will repair, replace or adjust as appropriate. Software, consumables (ink/toner), cut cables and specially-procured items are not returnable.'],
+     (store_return_days() > 0 ? 'A product can be returned within ' . store_return_days() . ' days of delivery if it is damaged, defective or not as billed, with the original invoice and packaging - we will repair, replace or refund as set out on our Shipping & Returns page.'
+                              : 'A product found damaged, defective or not as billed should be reported within 48 hours with the original invoice and packaging - we will repair, replace or adjust as appropriate.')
+     . ' Software, consumables (ink/toner), cut cables and specially-procured items are not returnable.'],
     ['Repair Jobs',
      'Devices left for repair are handled with care; however we are not responsible for data loss - please back up your data. Repaired devices not collected within 30 days of completion may attract storage handling or be disposed of after due notice.'],
     ['WhatsApp & Communication',
@@ -50,11 +52,11 @@ $page = [
 </head>
 <body>
 <?= seo_public_header('Terms &amp; Conditions') ?>
-<div class="crumbs"><a href="<?= e(base_url('catalog.php')) ?>">Store</a> › Terms &amp; Conditions</div>
+<div class="crumbs"><a href="<?= e(store_home_url()) ?>">Store</a> › Terms &amp; Conditions</div>
 <div class="swrap">
   <div class="scard">
     <h1>📜 Terms &amp; Conditions</h1>
-    <p class="muted">Last updated: 1 December 2026 · <?= e($app_name) ?> — Dwarka, Gujarat, India</p>
+    <p class="muted">Last updated: 25 December 2026 · <?= e($app_name) ?> — Dwarka, Gujarat, India</p>
     <p>These terms apply to purchases from our shop and website (shop.akdwk.in), and to repair/installation services. Placing an order or handing over a device for service means you accept these terms.</p>
     <?php foreach ($page as $i => [$h, $t]): ?>
     <h2 style="margin-top:18px"><?= ($i + 1) ?>. <?= e($h) ?></h2>

@@ -85,7 +85,7 @@ foreach (glob(dirname(__DIR__) . '/*.php') as $f) {
     // genuinely public pages, webhooks (own auth) and config
     if (in_array($base, ['config.php', 'config.sample.php', 'login.php', 'logout.php', 'forgot_password.php',
         'catalog.php', 'catalog_feed.php', 'product.php', 'price.php', 'category.php', 'brand.php', 'services.php',
-        'privacy.php', 'terms.php', 'shipping_policy.php', 'sitemap.php', 'referral.php', 'feedback.php', 'service_report.php',
+        'privacy.php', 'terms.php', 'shipping_policy.php', 'about.php', 'llms.php', 'sitemap.php', 'referral.php', 'feedback.php', 'service_report.php',
         'pay.php',   // customer pay page - share-token gated, see pay.php
         'sale_view.php', 'sale_pdf.php', 'api.php', 'cron.php', 'razorpay_webhook.php', 'wa_webhook.php',
         'telegram_webhook.php',

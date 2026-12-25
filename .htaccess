@@ -10,6 +10,12 @@ ErrorDocument 404 /404.php
   RewriteCond %{HTTP:Authorization} ^(.*)
   RewriteRule .* - [E=HTTP_AUTHORIZATION:%1]
 
+  # one address per page: a trailing slash on a category / brand / service / guide page goes to the address without it
+  RewriteCond %{REQUEST_METHOD} =GET
+  RewriteRule ^(c|b|s|guide)/([A-Za-z0-9-]+)/$ /$1/$2 [R=301,L]
+  # llms.txt (a plain-text summary of the shop for AI search) is written by PHP from the live settings
+  RewriteRule ^llms\.txt$ llms.php [L]
+
   # SEO pretty URLs (the plain ?id= URLs still work and canonical-tag here)
   RewriteRule ^sitemap\.xml$ sitemap.php [L]
   RewriteRule ^sitemap-([a-z]+)\.xml$ sitemap.php?part=$1 [L]
@@ -40,7 +46,7 @@ ErrorDocument 404 /404.php
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set Permissions-Policy "geolocation=(self), microphone=(), payment=(self \"https://api.razorpay.com\" \"https://checkout.razorpay.com\")"
   # HSTS only on HTTPS responses (harmless on http, browsers ignore it there)
-  Header always set Strict-Transport-Security "max-age=15552000" env=HTTPS
+  Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
   # uploaded files are never rendered as a document in our origin
   <FilesMatch "\.(svg|xml|html?)$">
     Header set X-Content-Type-Options "nosniff"
@@ -56,11 +62,23 @@ ErrorDocument 404 /404.php
   Require all denied
 </FilesMatch>
 
+# CSS / JS are loaded with ?v=<file time>, so a changed file is a new address: let browsers keep them
+<IfModule mod_headers.c>
+  <FilesMatch "\.(css|js)$">
+    Header set Cache-Control "public, max-age=2592000"
+  </FilesMatch>
+  <FilesMatch "\.(webp|png|jpe?g|svg|ico)$">
+    Header set Cache-Control "public, max-age=2592000"
+  </FilesMatch>
+</IfModule>
+
 # basic caching for assets
 <IfModule mod_expires.c>
   ExpiresActive On
   ExpiresByType text/css "access plus 7 days"
   ExpiresByType application/javascript "access plus 7 days"
+  ExpiresByType text/javascript "access plus 7 days"
+  ExpiresByType application/x-javascript "access plus 7 days"
   ExpiresByType image/svg+xml "access plus 30 days"
   ExpiresByType image/png "access plus 30 days"
   ExpiresByType image/jpeg "access plus 30 days"

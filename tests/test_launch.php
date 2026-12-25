@@ -67,7 +67,7 @@ $cp = file_get_contents(__DIR__ . '/../category.php');
 t_ok('the old address is moved for good (301), and only when no live category has it', preg_match("/header\('Location: ' \. \\\$to .*, true, 301\);/", $cp) === 1 && strpos($cp, 'if (!$cat && $slug !== \'\') {') !== false);
 t_ok('a main category (Laptop, Storage ...) has its own page', strpos($cp, "store_landing('group', \$group,") !== false);
 $sm = file_get_contents(__DIR__ . '/../sitemap.php');
-t_ok('the sitemap lists the main categories and each product\'s photo', strpos($sm, 'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"') !== false && strpos($sm, '<image:image><image:loc>') !== false && strpos($sm, 'foreach (store_groups(store_items()) as $g)') !== false);
+t_ok('the sitemap lists the main categories and each product\'s photo', strpos($sm, 'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"') !== false && strpos($sm, '<image:image><image:loc>') !== false && strpos($sm, 'store_group($i)') !== false);   // main categories come from each product's group
 set_setting('store_areas', "Okha, Mithapur,\n <b>Khambhalia</b>, " . shop_city() . ', okha');
 t_eq('towns served are what the owner typed: cleaned, no repeats, not the shop\'s own town', seo_areas(), ['Okha', 'Mithapur', 'Khambhalia'], 0);
 t_eq('...and Google is told the shop\'s town first, then those', array_column(seo_area_served(), 'name'), array_values(array_filter(array_merge([shop_city()], ['Okha', 'Mithapur', 'Khambhalia']))), 0);

@@ -200,6 +200,53 @@ function store_ship_rule() {
     return 'Rs ' . money($ch) . ' per order' . ($free ? ', free for PIN code' . (count($free) > 1 ? 's ' : ' ') . implode(', ', $free) : '');
 }
 function store_return_days() { return max(0, min(90, (int)setting('store_return_days', '0'))); }
+/** Opening hours as typed in Settings ("Mo-Sa 09:00-20:00; Su 10:00-13:00"). The owner's own
+ *  shop starts with the hours its other sites (akdwk.in, akcomputerindia.in) publish. */
+function store_hours_raw() {
+    $h = trim((string)setting('store_hours', ''));
+    return $h !== '' ? $h : (function_exists('tenant_active') && tenant_active() ? '' : 'Mo-Sa 09:00-20:00');
+}
+/** [[days[], open, close], ...] read from store_hours_raw(). */
+function store_hours_rules() {
+    $all = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']; $out = [];
+    foreach (array_filter(array_map('trim', explode(';', store_hours_raw()))) as $rule) {
+        if (!preg_match('/^([A-Za-z,-]+)\s+(\d{2}:\d{2})-(\d{2}:\d{2})$/', $rule, $m)) continue;
+        $days = [];
+        foreach (explode(',', $m[1]) as $part) {
+            $ab = explode('-', $part); $i = array_search($ab[0], $all, true); $j = array_search($ab[1] ?? $ab[0], $all, true);
+            if ($i === false || $j === false) continue;
+            for ($k = $i; ; $k = ($k + 1) % 7) { $days[] = $all[$k]; if ($k === $j) break; }
+        }
+        if ($days) $out[] = [array_values(array_unique($days)), $m[2], $m[3]];
+    }
+    return $out;
+}
+/** "Monday to Saturday, 9:00 AM - 8:00 PM" for people. */
+function store_hours_text() {
+    $names = ['Mo' => 'Monday', 'Tu' => 'Tuesday', 'We' => 'Wednesday', 'Th' => 'Thursday', 'Fr' => 'Friday', 'Sa' => 'Saturday', 'Su' => 'Sunday'];
+    $t = fn($x) => date('g:i A', strtotime($x));
+    $parts = [];
+    foreach (store_hours_rules() as [$d, $o, $c]) {
+        $parts[] = (count($d) > 2 ? $names[$d[0]] . ' to ' . $names[end($d)] : implode(' and ', array_map(fn($x) => $names[$x], $d))) . ', ' . $t($o) . ' – ' . $t($c);
+    }
+    return implode('; ', $parts);
+}
+/** The shop's PIN code: Settings, else the one written in its address. */
+function store_pincode() {
+    $p = trim((string)setting('store_pincode', ''));
+    if ($p !== '') return $p;
+    try { $a = (string)val('SELECT address FROM companies WHERE is_active = 1 ORDER BY id LIMIT 1'); } catch (Exception $e) { $a = ''; }
+    if (preg_match('/(?<!\d)[1-9]\d{5}(?!\d)/', $a, $m)) return $m[0];
+    return function_exists('tenant_active') && tenant_active() ? '' : '361335';
+}
+/** A phone number written for Google: "+919978123146". */
+function phone_e164($ph) {
+    $d = preg_replace('/\D/', '', (string)$ph);
+    if (strlen($d) === 11 && $d[0] === '0') $d = substr($d, 1);
+    if (strlen($d) === 10) return '+91' . $d;
+    if (strlen($d) === 12 && strpos($d, '91') === 0) return '+' . $d;
+    return $d !== '' ? '+' . ltrim($d, '+') : '';
+}
 /** One sentence on where the shop delivers, for the product page, the FAQ and the policy page. */
 function store_delivery_line($city = null) {
     $city = $city ?: (shop_city() ?: 'our town');

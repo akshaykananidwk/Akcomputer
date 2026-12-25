@@ -30,15 +30,14 @@ if ($gslug !== '') {
     $title = mb_strlen($g['title'] . ' | ' . $c['app']) <= 70 ? $g['title'] . ' | ' . $c['app'] : $g['title'];
     $ld = ['@context' => 'https://schema.org', '@type' => 'Article', 'headline' => mb_substr($g['h1'], 0, 110), 'description' => $g['desc'], 'url' => $url, 'mainEntityOfPage' => $url,
            'datePublished' => '2026-12-21T10:00:00+05:30', 'dateModified' => '2026-12-21T10:00:00+05:30',
-           'author' => ['@type' => 'Organization', 'name' => $brandName, 'url' => base_url('') . '/'],
-           'publisher' => ['@type' => 'Organization', 'name' => $brandName, 'logo' => ['@type' => 'ImageObject', 'url' => $c['logo'] ?: base_url('assets/icon-192.png')]]];
-    store_head($title, $g['desc'], $url, seo_jsonld($ld) . seo_faq_jsonld($g['faq']) . seo_breadcrumbs([[$c['app'], base_url('') . '/'], ['Blog', blog_index_url()], [$g['h1']]]) . '<meta property="og:type" content="article">');
+           'author' => blog_author(), 'publisher' => seo_store_ref()];
+    store_head($title, $g['desc'], $url, seo_jsonld($ld) . seo_localbusiness_jsonld() . seo_faq_jsonld($g['faq']) . seo_breadcrumbs([[$c['app'], base_url('') . '/'], ['Blog', blog_index_url()], [$g['h1']]]) . '<meta property="og:type" content="article">');
     store_header('back', 'Buying guide');
     store_nav(store_groups(store_items())); ?>
 <main class="sec blog" style="max-width:820px">
   <p class="muted" style="font-size:13px"><a href="<?= e(blog_index_url()) ?>">Blog</a> › Guides</p>
   <h1><?= e($g['h1']) ?></h1>
-  <p class="muted" style="font-size:13px">By <?= e($brandName) ?> · 21 December 2026</p>
+  <p class="muted" style="font-size:13px">By <?= e(blog_author()['name']) ?>, <?= e($brandName) ?> · 21 December 2026</p>
   <p class="lead"><?= e($g['intro']) ?></p>
   <?php foreach ($g['sections'] as [$h, $paras, $ul, $tbl]): ?>
   <h2><?= e($h) ?></h2>
@@ -108,24 +107,34 @@ if (!$it) {
     echo '<main class="sec" style="max-width:520px"><div class="panel empty">' . store_icon('search') . '<h3>This guide is not available</h3><a class="btn" href="' . e(blog_index_url()) . '">All guides</a></div></main>';
     store_footer(); store_end('home'); exit;
 }
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && preg_match('#/blog/\d+#', (string)($_SERVER['REQUEST_URI'] ?? ''))
+    && rawurldecode((string)parse_url((string)$_SERVER['REQUEST_URI'], PHP_URL_PATH)) !== (string)parse_url(blog_url($it), PHP_URL_PATH)) {
+    header('Location: ' . blog_url($it), true, 301); exit;
+}
 $similar = array_slice(array_values(array_filter($all, fn($x) => (int)$x['id'] !== $id && $x['category_id'] && $x['category_id'] == $it['category_id'] && (float)$x['selling_price'] > 0)), 0, 6);
 $p = blog_post($it, $similar);
 $url = blog_url($it); $purl = seo_product_url($it);
+$modTs = strtotime($it['updated_at'] ?? $it['created_at'] ?? 'now') ?: time();   // the one stored date: shown on the page and told to Google
 $ld = ['@context' => 'https://schema.org', '@type' => 'BlogPosting', 'headline' => mb_substr($p['h1'], 0, 110), 'description' => $p['desc'], 'url' => $url,
-       'mainEntityOfPage' => $url, 'datePublished' => date('c', strtotime($it['created_at'] ?? 'now')), 'dateModified' => date('c', strtotime($it['updated_at'] ?? $it['created_at'] ?? 'now')),
-       'author' => ['@type' => 'Organization', 'name' => $brandName], 'publisher' => ['@type' => 'Organization', 'name' => $brandName, 'logo' => ['@type' => 'ImageObject', 'url' => $c['logo'] ?: base_url('assets/icon-192.png')]],
-       'about' => ['@type' => 'Product', 'name' => $it['name'], 'url' => $purl]];
+       'mainEntityOfPage' => $url, 'datePublished' => date('c', strtotime($it['created_at'] ?? 'now')), 'dateModified' => date('c', $modTs),
+       'author' => blog_author(), 'publisher' => seo_store_ref(),
+       'about' => ['@type' => 'Thing', 'name' => $it['name'], 'url' => $purl]];
 if ($it['photo']) $ld['image'] = [base_url($it['photo'])];
 $head = seo_jsonld($ld) . seo_faq_jsonld($p['faq']) . seo_breadcrumbs([[$c['app'], base_url('') . '/'], ['Blog', blog_index_url()], [blog_short($it['name'])]])
       . ($it['photo'] ? '<meta property="og:image" content="' . e(base_url($it['photo'])) . '"><meta property="og:type" content="article">' : '');
-store_head($p['title'], $p['desc'], $url, $head);
+// the automatic per-product guides repeat the product page: kept for visitors, out of Google's index unless the owner
+// turns them on (Settings -> Online Store); a twin product (same name, other id) always points at the first one
+$twin = 0; foreach ($all as $x) if ((int)$x['id'] < $id && blog_short($x['name']) === blog_short($it['name'])) { $twin = (int)$x['id']; break; }
+$canonUrl = $url; if ($twin) foreach ($all as $x) if ((int)$x['id'] === $twin) { $canonUrl = blog_url($x); break; }
+$blogIdx = setting('store_blog_index', '0') === '1';
+store_head($p['title'], $p['desc'], $blogIdx ? $canonUrl : $url, $head, $blogIdx ? '' : 'noindex, follow');   // never noindex together with a canonical to another page
 store_header('back', 'Buying guide');
 store_nav(store_groups(store_items()), store_group($it));
 $dp = dealer_price($it['selling_price'], $c['pct']); ?>
 <main class="sec blog" style="max-width:820px">
   <p class="muted" style="font-size:13px"><a href="<?= e(blog_index_url()) ?>">Blog</a> › <?= e($it['cat_name'] ?: store_group($it)) ?></p>
   <h1><?= e($p['h1']) ?></h1>
-  <p class="muted" style="font-size:13px">By <?= e($brandName) ?> · Updated <?= date('j F Y') ?></p>
+  <p class="muted" style="font-size:13px">By <?= e(blog_author()['name']) ?>, <?= e($brandName) ?> · Updated <time datetime="<?= date('Y-m-d', $modTs) ?>"><?= date('j F Y', $modTs) ?></time></p>
   <?php if ($it['photo']): ?><img class="bimg" src="<?= e(store_img($it['photo'], 800)) ?>" alt="<?= e($it['name']) ?>" width="800" height="600"><?php endif; ?>
   <p class="lead"><?= e($p['intro']) ?></p>
   <div class="panel bbuy"><span><b><?= e(blog_short($it['name'])) ?></b><br><span class="price">₹<?= money($dp) ?></span></span>

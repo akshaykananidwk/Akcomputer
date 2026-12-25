@@ -22,6 +22,15 @@ if (!$it) {
     store_footer(); store_end('home'); exit;
 }
 
+// a pretty address with an old or wrong name part (/p/509/old-name) goes to the real one for good
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && preg_match('#/p/\d+#', (string)($_SERVER['REQUEST_URI'] ?? ''))) {
+    $want = (string)parse_url(seo_product_url($it), PHP_URL_PATH);
+    if (rawurldecode((string)parse_url((string)$_SERVER['REQUEST_URI'], PHP_URL_PATH)) !== $want) {
+        $qs = (string)parse_url((string)$_SERVER['REQUEST_URI'], PHP_URL_QUERY);
+        header('Location: ' . seo_product_url($it) . ($qs !== '' ? '?' . $qs : ''), true, 301); exit;
+    }
+}
+
 // ---------- customer review submit ----------
 // Real reviews only: a review whose mobile matches an actual sale of THIS
 // item is auto-approved ("Verified purchase"); everything else waits for
@@ -109,37 +118,60 @@ $cond = preg_match('/refurbish/i', $it['name']) ? 'RefurbishedCondition' : (preg
 
 if (trim((string)$it['description']) === '') $desc = strtok(ic_description($it), "\n");   // first paragraph of the written description
 // structured data: real values only - price, stock, brand, model, SKU; ratings only from approved reviews
-$ld = ['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $it['name'], 'description' => mb_substr($desc, 0, 400),
-       'image' => $it['photo'] ? [base_url($it['photo'])] : [], 'sku' => (string)($it['barcode'] ?: 'AKC-' . $it['id']), 'category' => $it['cat_name'],
-       'offers' => ['@type' => 'Offer', 'url' => $purl, 'priceCurrency' => 'INR', 'price' => number_format($dp, 2, '.', ''),
-                    'availability' => $sk === 'out' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock', 'itemCondition' => 'https://schema.org/' . $cond,
-                    'seller' => ['@type' => 'Organization', 'name' => $c['app']]]];
-if ($it['brand']) $ld['brand'] = ['@type' => 'Brand', 'name' => $it['brand']];
-if ($it['model']) $ld['mpn'] = $it['model'];
-// the shop's real return rule (Terms: a faulty piece reported within 48 hours is replaced at the shop) - shown with the price in Google
-$ld['offers']['hasMerchantReturnPolicy'] = ['@type' => 'MerchantReturnPolicy', 'applicableCountry' => 'IN', 'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow',
-    'merchantReturnDays' => 2, 'returnMethod' => 'https://schema.org/ReturnInStore', 'returnFees' => 'https://schema.org/FreeReturn'];
-$ld['offers']['priceValidUntil'] = date('Y-m-d', strtotime('+30 days'));
-if ((int)$it['warranty_months'] > 0) $ld['offers']['warranty'] = ['@type' => 'WarrantyPromise', 'durationOfWarranty' => ['@type' => 'QuantitativeValue', 'value' => (int)$it['warranty_months'], 'unitCode' => 'MON']];
-if ($rvN > 0) {
-    $ld['aggregateRating'] = ['@type' => 'AggregateRating', 'ratingValue' => (string)$rvAvg, 'reviewCount' => $rvN, 'bestRating' => '5', 'worstRating' => '1'];
-    $ld['review'] = array_map(fn($r) => ['@type' => 'Review', 'author' => ['@type' => 'Person', 'name' => $r['customer_name'] ?: 'Customer'],
-        'datePublished' => date('Y-m-d', strtotime($r['created_at'])), 'reviewRating' => ['@type' => 'Rating', 'ratingValue' => (string)(int)$r['rating'], 'bestRating' => '5', 'worstRating' => '1'],
-        'reviewBody' => $r['comment']], array_slice($revs, 0, 5));
+$isSvc = store_is_service($it);
+$priced = $dp > 0;
+$mpn = trim((string)$it['model']) ?: (preg_match('/\(([A-Z0-9][A-Z0-9.\/-]{3,30})\)\s*$/', (string)$it['name'], $mm) ? $mm[1] : '');
+if ($isSvc) {
+    // a labour charge / repair / installation: a Service from the shop, never a physical product with returns and shipping
+    $ld = ['@context' => 'https://schema.org', '@type' => 'Service', '@id' => $purl . '#service', 'name' => $it['name'], 'description' => mb_substr($desc, 0, 400),
+           'url' => $purl, 'provider' => ['@id' => seo_store_id()], 'areaServed' => seo_area_served(), 'serviceType' => $it['cat_name'] ?: 'Service'];
+    if ($priced) $ld['offers'] = ['@type' => 'Offer', 'priceCurrency' => 'INR', 'price' => number_format($dp, 2, '.', ''), 'url' => $purl, 'seller' => ['@id' => seo_store_id()]];
+} else {
+    $ld = ['@context' => 'https://schema.org', '@type' => 'Product', '@id' => $purl . '#product', 'name' => $it['name'], 'description' => mb_substr($desc, 0, 400),
+           'image' => $it['photo'] ? [base_url($it['photo'])] : [], 'sku' => (string)($it['barcode'] ?: 'AKC-' . $it['id']), 'url' => $purl];
+    if ($it['cat_name']) $ld['category'] = $it['cat_name'];
+    $ld['brand'] = ['@type' => 'Brand', 'name' => trim((string)$it['brand']) ?: $c['app']];
+    if ($mpn !== '') $ld['mpn'] = $mpn;
+    if (preg_match('/^\d{8,14}$/', (string)$it['barcode'])) $ld['gtin'] = (string)$it['barcode'];
+    if ($priced) {   // a product with no price (0) is "price on request": no offer at all, rather than a wrong Rs 0
+        $ld['offers'] = ['@type' => 'Offer', 'url' => $purl, 'priceCurrency' => 'INR', 'price' => number_format($dp, 2, '.', ''),
+                         'priceValidUntil' => date('Y-m-d', strtotime('+30 days')),
+                         'availability' => $sk === 'out' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock', 'itemCondition' => 'https://schema.org/' . $cond,
+                         'seller' => ['@id' => seo_store_id()]];
+        // the same return rule as the banner, the Terms and the Shipping & Returns page (Settings -> Online Store)
+        $rd = store_return_days();
+        $ld['offers']['hasMerchantReturnPolicy'] = store_no_return($it) || $rd <= 0
+            ? ['@type' => 'MerchantReturnPolicy', 'applicableCountry' => 'IN', 'returnPolicyCategory' => 'https://schema.org/MerchantReturnNotPermitted', 'merchantReturnLink' => base_url('shipping_policy.php')]
+            : ['@type' => 'MerchantReturnPolicy', 'applicableCountry' => 'IN', 'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow', 'merchantReturnDays' => $rd, 'merchantReturnLink' => base_url('shipping_policy.php')];
+        // delivery as written on the Shipping & Returns page: dispatch 1-2 working days, courier 3-8
+        $ld['offers']['shippingDetails'] = ['@type' => 'OfferShippingDetails',
+            'shippingRate' => ['@type' => 'MonetaryAmount', 'value' => store_ship_india() ? store_ship_charge() : 0, 'currency' => 'INR'],
+            'shippingDestination' => ['@type' => 'DefinedRegion', 'addressCountry' => 'IN'],
+            'deliveryTime' => ['@type' => 'ShippingDeliveryTime', 'handlingTime' => ['@type' => 'QuantitativeValue', 'minValue' => 1, 'maxValue' => 2, 'unitCode' => 'DAY'],
+                               'transitTime' => ['@type' => 'QuantitativeValue', 'minValue' => store_ship_india() ? 3 : 0, 'maxValue' => store_ship_india() ? 8 : 2, 'unitCode' => 'DAY']]];
+        if ((int)$it['warranty_months'] > 0) $ld['offers']['warranty'] = ['@type' => 'WarrantyPromise', 'durationOfWarranty' => ['@type' => 'QuantitativeValue', 'value' => (int)$it['warranty_months'], 'unitCode' => 'MON']];
+    }
+    if ($rvN > 0) {
+        $ld['aggregateRating'] = ['@type' => 'AggregateRating', 'ratingValue' => (string)$rvAvg, 'reviewCount' => $rvN, 'bestRating' => '5', 'worstRating' => '1'];
+        $ld['review'] = array_map(fn($r) => ['@type' => 'Review', 'author' => ['@type' => 'Person', 'name' => $r['customer_name'] ?: 'Customer'],
+            'datePublished' => date('Y-m-d', strtotime($r['created_at'])), 'reviewRating' => ['@type' => 'Rating', 'ratingValue' => (string)(int)$r['rating'], 'bestRating' => '5', 'worstRating' => '1'],
+            'reviewBody' => $r['comment']], array_slice($revs, 0, 5));
+    }
+    if (empty($ld['offers']) && $rvN === 0) $ld = null;   // Google wants an offer or a review on a Product; without either, say nothing
 }
 $crumbs = [[$c['app'], base_url('') . '/']];
 if ($grp !== '' && $grp !== $it['cat_name']) $crumbs[] = [$grp, store_group_url($grp)];
 if ($it['cat_name']) $crumbs[] = [$it['cat_name'], seo_cat_url($it['cat_name'])];
 $crumbs[] = [$it['name']];
-$head = seo_jsonld($ld) . seo_breadcrumbs($crumbs) . ($it['photo'] ? '<meta property="og:image" content="' . e(base_url($it['photo'])) . '"><meta property="og:type" content="product">' : '');
-store_head($seoTitle, $metaDesc, $purl, $head);
+$head = ($ld ? seo_jsonld($ld) : '') . seo_localbusiness_jsonld() . seo_breadcrumbs($crumbs) . ($it['photo'] ? '<meta property="og:image" content="' . e(base_url($it['photo'])) . '"><meta property="og:type" content="product">' : '');
+store_head($seoTitle, $metaDesc, $purl, $head, $priced ? '' : 'noindex, follow');   // a Rs 0 placeholder stays out of Google until it has a price
 store_header('back', $it['cat_name'] ?: 'Product');
 store_nav(store_groups(store_items()), $grp);
 $waMsg = "Hello! I would like this product:\n" . $label . ($it['model'] ? ' (' . $it['model'] . ')' : '') . "\nPrice: ₹" . money($dp) . "\n" . $purl;
 // the owner's pasted Specifications first, then what the name tells us
 $factRows = array_values(array_filter(ic_spec_rows($it), fn($f) => !in_array($f[0], ['Brand', 'Model', 'Warranty'], true)));
 $specRows = array_filter([['Brand', $it['brand']], ['Model', $it['model']], ['SKU', $it['barcode']], ['Category', $it['cat_name']], ['Variant', $it['variant'] ?? ''],
-    ['Warranty', (int)$it['warranty_months'] > 0 ? (int)$it['warranty_months'] . ' months' : ''], ['Unit', $it['unit']], ['Condition', ['NewCondition' => 'New', 'UsedCondition' => 'Used / old stock', 'RefurbishedCondition' => 'Refurbished'][$cond]]],
+    ['Warranty', (int)$it['warranty_months'] > 0 ? (int)$it['warranty_months'] . ' months' : ''], ['Unit', $isSvc ? '' : $it['unit']], ['Condition', $isSvc ? '' : ['NewCondition' => 'New', 'UsedCondition' => 'Used / old stock', 'RefurbishedCondition' => 'Refurbished'][$cond]]],
     fn($r) => trim((string)$r[1]) !== '');
 $specRows = array_merge(array_slice($specRows, 0, 2), $factRows, array_slice($specRows, 2));
 $kwShow = array_slice(array_filter(array_map('trim', explode(',', (string)($it['search_keywords'] ?? ''))) ?: ic_keywords($it, 40), fn($k) => mb_strlen($k) < 40 && preg_match('/^[\x20-\x7e]+$/', $k)), 8, 10);
@@ -160,7 +192,7 @@ $kwShow = array_slice(array_filter(array_map('trim', explode(',', (string)($it['
       <?php if ($rvN > 0): ?><a href="#reviews" style="display:inline-flex;gap:6px;align-items:center;margin-top:6px;font-weight:700;font-size:14px"><span class="stars">★</span><?= $rvAvg ?> <span class="muted" style="font-weight:500">(<?= $rvN ?> review<?= $rvN > 1 ? 's' : '' ?>)</span></a><?php endif; ?>
     </div>
     <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
-      <span class="bigp">₹<?= money($dp) ?></span>
+      <span class="bigp"><?= $priced ? '₹' . money($dp) : 'Price on request' ?></span>
       <?php if ($mrp): ?><s class="muted" style="font-size:16px">₹<?= money($mrp) ?></s><span class="tag" style="position:static">-<?= $off ?>%</span><?php endif; ?>
       <?php if ($webAcct): ?><span class="note ok" style="padding:3px 10px;font-weight:700">Your dealer price</span><?php endif; ?>
     </div>
@@ -184,21 +216,22 @@ $kwShow = array_slice(array_filter(array_map('trim', explode(',', (string)($it['
 
     <div class="facts">
       <div><?= store_icon('shield') ?><?= (int)$it['warranty_months'] > 0 ? (int)$it['warranty_months'] . ' months warranty' : 'Genuine product' ?></div>
-      <div><?= store_icon('truck') ?>Delivery in <?= e($city) ?> or shop pickup</div>
-      <?php if ($c['own']): ?><div><?= store_icon('tool') ?>Installation &amp; service</div><?php endif; ?>
+      <?php if ($isSvc): ?><div><?= store_icon('tool') ?>Done by our own technicians in <?= e($city) ?></div>
+      <?php else: ?><div><?= store_icon('truck') ?><?= store_ship_india() ? 'All India courier · ' . e($city) . ' delivery or pickup' : 'Delivery in ' . e($city) . ' or shop pickup' ?></div><?php endif; ?>
+      <?php if ($c['own'] && !$isSvc && in_array(ic_kind($it), ['cam_hd', 'cam_ip', 'cam_wifi', 'cam_4g', 'dvr', 'nvr', 'router', 'poe', 'switch', 'doorbell', 'lan', 'cctv_cable', 'printer', 'laptop', 'ram', 'ssd', 'hdd', 'surv_hdd', 'ups', 'monitor'], true)): ?><div><?= store_icon('tool') ?>Installation &amp; service</div><?php endif; ?>
       <div><?= store_icon('wa') ?>Order confirmed on WhatsApp</div>
     </div>
 
     <?php // the shop's own description, or one written from the product's name (Items -> Product Descriptions & SEO saves it)
       $about = trim((string)$it['description']) !== '' ? (string)$it['description'] : ic_description($it); ?>
     <div class="panel ic"><h2 style="font-size:16px;margin-bottom:6px">About this product</h2><?= ic_render($about) ?>
-      <?php if ($it['item_type'] !== 'service'): require_once __DIR__ . '/includes/blog.php'; ?><p><a class="more" style="color:var(--brand);font-weight:700" href="<?= e(blog_url($it)) ?>">Read the full buying guide →</a></p><?php endif; ?></div>
+      <?php if (!$isSvc): require_once __DIR__ . '/includes/blog.php'; ?><p><a class="more" style="color:var(--brand);font-weight:700" href="<?= e(blog_url($it)) ?>">Read the full buying guide →</a></p><?php endif; ?></div>
     <div class="panel"><h2 style="font-size:16px;margin-bottom:4px">Specifications</h2>
       <table class="spec"><tbody><?php foreach ($specRows as [$k, $v]): ?><tr><th scope="row"><?= e($k) ?></th><td><?= e($v) ?></td></tr><?php endforeach; ?></tbody></table></div>
     <?php if ($kwShow): ?><div class="panel"><h2 style="font-size:16px;margin-bottom:8px">Related searches</h2>
       <div class="chips" style="flex-wrap:wrap"><?php foreach ($kwShow as $k): ?><a class="chip" href="<?= e(base_url('catalog.php?view=all&q=' . rawurlencode($k))) ?>"><?= e($k) ?></a><?php endforeach; ?></div></div><?php endif; ?>
     <details class="panel faq" style="padding:0 16px"><summary>Delivery, returns &amp; warranty</summary>
-      <p><?= e(store_delivery_line($city)) ?> Every order is confirmed on WhatsApp or a call first.<?= (int)$it['warranty_months'] > 0 ? ' Warranty: ' . (int)$it['warranty_months'] . ' months as per the company.' : '' ?><?= store_return_days() > 0 ? ' Returns are accepted within ' . store_return_days() . ' days of delivery — see <a href="' . e(base_url('shipping_policy.php')) . '">Shipping &amp; Returns</a>.' : ' For a return or a warranty claim, bring the product with its bill.' ?></p></details>
+      <p><?= e(store_delivery_line($city)) ?> Every order is confirmed on WhatsApp or a call first.<?= (int)$it['warranty_months'] > 0 ? ' Warranty: ' . (int)$it['warranty_months'] . ' months as per the company.' : '' ?><?= store_no_return($it) ? ' This kind of product (software, licence, ink, toner or cable cut to length) cannot be returned once sold — see <a href="' . e(base_url('shipping_policy.php')) . '">Shipping &amp; Returns</a>.' : (store_return_days() > 0 ? ' Returns are accepted within ' . store_return_days() . ' days of delivery if the product is damaged, defective or not as billed — see <a href="' . e(base_url('shipping_policy.php')) . '">Shipping &amp; Returns</a>.' : ' For a return or a warranty claim, bring the product with its bill.') ?></p></details>
   </div>
 </div>
 

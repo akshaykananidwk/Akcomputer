@@ -496,6 +496,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'save_store') {
     $pins = store_free_pins(post('store_free_pins')); set_setting('store_free_pins', implode(', ', $pins));   // home delivery is free there
     if ($bad = array_diff(preg_split('/[\s,;]+/', trim((string)post('store_free_pins')), -1, PREG_SPLIT_NO_EMPTY), $pins)) flash('Not a 6-digit PIN code, so it was not saved: ' . mb_substr(implode(', ', $bad), 0, 120), 'error');
     set_setting('store_return_days', (string)max(0, min(90, (int)post('store_return_days'))));
+    // shop facts for Google (Search Console, Maps, AI answers): the same on every page and every listing
+    $hrs = trim(preg_replace('/\s+/', ' ', (string)post('store_hours')));
+    set_setting('store_hours', preg_match('/^((Mo|Tu|We|Th|Fr|Sa|Su)(-(Mo|Tu|We|Th|Fr|Sa|Su))?(,(Mo|Tu|We|Th|Fr|Sa|Su)(-(Mo|Tu|We|Th|Fr|Sa|Su))?)* \d{2}:\d{2}-\d{2}:\d{2}(; )?)+$/', $hrs) ? $hrs : setting('store_hours', ''));
+    if ($hrs !== '' && setting('store_hours') !== $hrs) flash('Opening hours look like "Mo-Sa 09:00-20:00" (several separated by "; ") — they were not saved.', 'error');
+    set_setting('store_pincode', preg_match('/^[1-9]\d{5}$/', trim((string)post('store_pincode'))) ? trim((string)post('store_pincode')) : '');
+    $geo = preg_replace('/\s+/', '', (string)post('store_geo'));
+    set_setting('store_geo', preg_match('/^-?\d{1,2}\.\d{3,8},-?\d{1,3}\.\d{3,8}$/', $geo) ? $geo : '');
+    $links = []; foreach (preg_split('/[\s,]+/', (string)post('store_same_as'), -1, PREG_SPLIT_NO_EMPTY) as $u) if (preg_match('#^https://[^\s"<>]+$#i', $u)) $links[] = $u;
+    set_setting('store_same_as', implode("\n", array_slice(array_unique($links), 0, 10)));
+    set_setting('store_map_url', preg_match('#^https://[^\s"<>]+$#i', trim((string)post('store_map_url'))) ? trim((string)post('store_map_url')) : '');
+    set_setting('store_review_url', preg_match('#^https://[^\s"<>]+$#i', trim((string)post('store_review_url'))) ? trim((string)post('store_review_url')) : '');
+    $fy = (int)post('store_founded'); set_setting('store_founded', $fy >= 1950 && $fy <= (int)date('Y') ? (string)$fy : '');
+    set_setting('store_owner', mb_substr(trim(strip_tags((string)post('store_owner'))), 0, 120));
+    set_setting('store_about', mb_substr(trim(strip_tags((string)post('store_about'))), 0, 2000));
+    set_setting('store_blog_index', post('store_blog_index') ? '1' : '0');
     // Google Analytics 4 (loads only after the visitor accepts cookies) and Cloudflare Turnstile
     $ga = strtoupper(trim((string)post('ga4_id')));
     set_setting('ga4_id', preg_match('/^G-[A-Z0-9]{4,16}$/', $ga) ? $ga : '');
@@ -1250,6 +1265,22 @@ if ($metaNum !== '' && $gwNum !== '' && substr($metaNum, -10) !== substr($gwNum,
       <div style="margin-top:8px"><label>PIN codes with <b>free</b> home delivery <span class="muted" style="font-weight:normal">(separated by commas · every other PIN code pays the courier charge · empty = nobody is free)</span></label>
         <input type="text" name="store_free_pins" value="<?= e(implode(', ', store_free_pins())) ?>" placeholder="361335" inputmode="text" maxlength="800"></div>
       <p class="muted" style="font-size:12.5px">Written on every product page, the FAQ, the <a href="shipping_policy.php" target="_blank" rel="noopener">Shipping &amp; Returns page</a> and sent to Google with the Merchant Center feed. The charge is worked out from the customer's PIN code and added to the order, on the website and in the mobile app.</p>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:10px;padding:12px">
+      <b>🏪 Shop facts for Google</b> <span class="muted" style="font-size:12.5px">— shown on the website (footer, About page, contact block) and told to Google. Write them exactly as on your Google Business Profile, Justdial and IndiaMART, so every listing says the same.</span>
+      <div class="form-row cols-2" style="margin-top:8px">
+        <div><label>Opening hours <span class="muted" style="font-weight:normal">(e.g. <code>Mo-Sa 09:00-20:00</code> · two rules: <code>Mo-Sa 09:00-20:00; Su 10:00-13:00</code>)</span></label>
+          <input type="text" name="store_hours" value="<?= e(store_hours_raw()) ?>" placeholder="Mo-Sa 09:00-20:00" maxlength="120"></div>
+        <div><label>Shop PIN code</label><input type="text" name="store_pincode" value="<?= e(store_pincode()) ?>" inputmode="numeric" maxlength="6" placeholder="361335"></div>
+        <div><label>Map location <span class="muted" style="font-weight:normal">(latitude,longitude from Google Maps · optional)</span></label><input type="text" name="store_geo" value="<?= e(setting('store_geo')) ?>" placeholder="22.2442,68.9685"></div>
+        <div><label>Google Maps / Business Profile link <span class="muted" style="font-weight:normal">(for the "Directions" button)</span></label><input type="url" name="store_map_url" value="<?= e(setting('store_map_url')) ?>" placeholder="https://maps.app.goo.gl/..."></div>
+        <div><label>"Write a Google review" link <span class="muted" style="font-weight:normal">(Business Profile → Ask for reviews)</span></label><input type="url" name="store_review_url" value="<?= e(setting('store_review_url')) ?>" placeholder="https://g.page/r/.../review"></div>
+        <div><label>Year the shop started</label><input type="number" name="store_founded" min="1950" max="<?= date('Y') ?>" value="<?= e(setting('store_founded')) ?>" placeholder="e.g. 2013"></div>
+        <div><label>Owner / technician name <span class="muted" style="font-weight:normal">(shown on the About page and as the author of the guides)</span></label><input type="text" name="store_owner" value="<?= e(setting('store_owner')) ?>" maxlength="120"></div>
+        <div><label>Your official pages <span class="muted" style="font-weight:normal">(Facebook, Instagram, YouTube, IndiaMART, Justdial — one link per line; only pages that really open)</span></label><textarea name="store_same_as" rows="3"><?= e(setting('store_same_as')) ?></textarea></div>
+      </div>
+      <div style="margin-top:8px"><label>About the shop <span class="muted" style="font-weight:normal">(a few honest lines for the About page: since when, what you do, brands you are authorised for)</span></label><textarea name="store_about" rows="3" maxlength="2000"><?= e(setting('store_about')) ?></textarea></div>
+      <label class="check-inline" style="margin-top:8px"><input type="checkbox" name="store_blog_index" value="1" <?= setting('store_blog_index', '0') === '1' ? 'checked' : '' ?>> Let Google index the automatic per-product buying guides <span class="muted">(off = recommended: they repeat the product page; the hand-written guides stay in Google)</span></label>
     </div>
     <div><label>✅ Google verification code <span class="muted" style="font-weight:normal">(Merchant Center / Search Console → "Add an HTML tag" — paste the tag or just its code; several may be separated by a space)</span></label>
       <input type="text" name="google_site_verification" value="<?= e(setting('google_site_verification')) ?>" placeholder="google-site-verification code" autocomplete="off"></div>

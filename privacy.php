@@ -54,7 +54,7 @@ $page = [
 </head>
 <body>
 <?= seo_public_header('Privacy Policy') ?>
-<div class="crumbs"><a href="<?= e(base_url('catalog.php')) ?>">Store</a> › Privacy Policy</div>
+<div class="crumbs"><a href="<?= e(store_home_url()) ?>">Store</a> › Privacy Policy</div>
 <div class="swrap">
   <div class="scard">
     <h1>🔒 Privacy Policy</h1>

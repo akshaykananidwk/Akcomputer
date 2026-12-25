@@ -135,6 +135,16 @@ function store_daily_use($it) {
     return (bool)preg_match('/cable|mouse|keyboard|pen ?drive|toner|ink|cartridge|adapter|charger|bnc|dc pin|connector|clip|battery|memory card|sd card|usb|hdmi|lan|junction|patch|rj45|smps/i',
                             $it['name'] . ' ' . ($it['cat_name'] ?? ''));
 }
+/** A labour charge, repair, installation or AMC rather than a box on the shelf. */
+function store_is_service($it) {
+    if (($it['item_type'] ?? '') === 'service') return true;
+    return (bool)preg_match('/\b(service|repair|installation|install|amc|maintenance|fitting|fiting|labou?r)\b.*|charges?$/i', trim((string)($it['cat_name'] ?? '')))
+        || (bool)preg_match('/\b(fitting|fiting|installation|service|labou?r|visit)\s+charges?\b/i', (string)$it['name']);
+}
+/** Kinds the Shipping & Returns page lists as not returnable. */
+function store_no_return($it) {
+    return (bool)preg_match('/software|antivirus|licen[cs]e|\bkey\b|\bink\b|toner|cartridge|refill|per ?met(er|re)/i', $it['name'] . ' ' . ($it['cat_name'] ?? ''));
+}
 /** Good enough to put in front of customers: a real price and a photo. */
 function store_promotable($it) { return (float)$it['selling_price'] > 0 && trim((string)$it['photo']) !== '' && ($it['item_type'] ?? '') !== 'service'; }
 
@@ -305,12 +315,12 @@ function store_header($mode = 'home', $title = '', $q = '') {
   <div class="hdr-in">
     <?php if ($mode === 'home'): ?>
     <button class="hbtn menu-btn" type="button" data-open="drawer" aria-label="Menu"><?= store_icon('menu') ?></button>
-    <a class="logo" href="<?= e(base_url('catalog.php')) ?>">
+    <a class="logo" href="<?= e(store_home_url()) ?>">
       <span class="mark"><?php if ($c['logo']): ?><img src="<?= e($c['logo']) ?>" alt=""><?php else: ?><?= e(mb_strtoupper(mb_substr(preg_replace('/[^\p{L}]/u', '', $c['app']), 0, 2))) ?><?php endif; ?></span>
       <span class="nm"><?= e($c['app']) ?></span></a>
     <?php else: ?>
-    <a class="hbtn" href="<?= e(base_url('catalog.php')) ?>" onclick="if(history.length>1&&document.referrer.indexOf(location.host)>-1){history.back();return false}" aria-label="Back"><?= store_icon('back') ?></a>
-    <a class="logo desk" href="<?= e(base_url('catalog.php')) ?>"><span class="mark"><?= e(mb_strtoupper(mb_substr(preg_replace('/[^\p{L}]/u', '', $c['app']), 0, 2))) ?></span><span class="nm"><?= e($c['app']) ?></span></a>
+    <a class="hbtn" href="<?= e(store_home_url()) ?>" onclick="if(history.length>1&&document.referrer.indexOf(location.host)>-1){history.back();return false}" aria-label="Back"><?= store_icon('back') ?></a>
+    <a class="logo desk" href="<?= e(store_home_url()) ?>"><span class="mark"><?= e(mb_strtoupper(mb_substr(preg_replace('/[^\p{L}]/u', '', $c['app']), 0, 2))) ?></span><span class="nm"><?= e($c['app']) ?></span></a>
     <div class="hdr-title"><?= e($title) ?></div>
     <?php endif; ?>
     <?php if ($c['acct'] || $c['cust']): ?>
@@ -323,7 +333,7 @@ function store_header($mode = 'home', $title = '', $q = '') {
     <button class="hbtn" type="button" data-open="cart" aria-label="Cart"><?= store_icon('cart') ?><span class="badge-n" data-cart-n data-n="0">0</span><span class="lbl">Cart</span></button>
   </div>
   <div class="srch">
-    <form action="<?= e(base_url('catalog.php')) ?>" method="get" role="search">
+    <form action="<?= e(store_home_url()) ?>" method="get" role="search">
       <input type="hidden" name="view" value="all">
       <?= store_icon('search') ?>
       <input type="search" name="q" value="<?= e($q) ?>" autocomplete="off" enterkeyhint="search" data-suggest aria-label="Search products"
@@ -346,7 +356,7 @@ function store_nav(array $groups, $active = '') {
     foreach ($groups as $g): $ss = $subs[$g['name']] ?? []; ksort($ss, SORT_NATURAL | SORT_FLAG_CASE); ?>
   <div class="dd"><a href="<?= e(store_group_url($g['name'])) ?>" class="<?= $active === $g['name'] ? 'on' : '' ?>"<?= $ss ? ' aria-haspopup="true"' : '' ?>><?= e($g['name']) ?></a>
     <?php if ($ss): ?><div class="mega" role="menu"><div class="mega-h"><span><?= store_icon(store_cat_icon($g['name'])) ?></span><a href="<?= e(store_group_url($g['name'])) ?>"><?= e($g['name']) ?></a><small><?= (int)$g['n'] ?> products</small></div>
-      <div class="mega-g"><?php foreach ($ss as $sn => $n): ?><a role="menuitem" href="<?= e(base_url('catalog.php?view=all&g=' . rawurlencode($g['name']) . '&cat=' . rawurlencode($sn))) ?>"><?= e($sn) ?> <span><?= $n ?></span></a><?php endforeach; ?></div></div><?php endif; ?>
+      <div class="mega-g"><?php foreach ($ss as $sn => $n): ?><a role="menuitem" href="<?= e(seo_slug($sn) !== '' ? seo_cat_url($sn) : base_url('catalog.php?view=all&g=' . rawurlencode($g['name']) . '&cat=' . rawurlencode($sn))) ?>"><?= e($sn) ?> <span><?= $n ?></span></a><?php endforeach; ?></div></div><?php endif; ?>
   </div>
   <?php endforeach; ?>
   <a href="<?= e(base_url('s/')) ?>">Services</a>
@@ -363,7 +373,7 @@ function store_nav(array $groups, $active = '') {
     <?php endif; ?>
   </div>
   <nav>
-    <a href="<?= e(base_url('catalog.php')) ?>"><?= store_icon('home') ?>Home</a>
+    <a href="<?= e(store_home_url()) ?>"><?= store_icon('home') ?>Home</a>
     <a href="<?= e(base_url('catalog.php?view=cats')) ?>"><?= store_icon('grid') ?>All Categories</a>
     <a href="<?= e(base_url('catalog.php?view=brands')) ?>"><?= store_icon('store') ?>Shop By Brand</a>
     <a href="<?= e(base_url('catalog.php?view=all&sort=new')) ?>"><?= store_icon('spark') ?>New Arrivals</a>
@@ -383,7 +393,8 @@ function store_nav(array $groups, $active = '') {
 <div class="sheet-bg" data-close></div>
 <?php }
 
-function store_group_url($g) { return base_url('catalog.php?view=all&g=' . rawurlencode($g)); }
+/** A main category's own page (/c/laptop); the filtered list only when the name has no address. */
+function store_group_url($g) { return seo_slug($g) !== '' ? seo_cat_url($g) : base_url('catalog.php?view=all&g=' . rawurlencode($g)); }
 
 /** Main groups that actually have products, in the order customers look for them. */
 function store_groups(array $items) {
@@ -439,16 +450,19 @@ function store_card($it, $layout = 'grid', $tag = '') {
     $p = dealer_price($it['selling_price'], $c['pct']);
     $u = seo_product_url($it);
     [$sk, $st] = store_stock($it);
-    $img = $it['photo'] ? '<img src="' . e(store_img($it['photo'], 400)) . '" alt="' . e($it['name']) . '" ' . (store_card_n() < 3 ? '' : 'loading="lazy" ') . 'decoding="async" width="300" height="300" onload="this.classList.add(\'ld\')">'
+    $s2 = $it['photo'] ? store_img($it['photo'], 200) : ''; $s4 = $it['photo'] ? store_img($it['photo'], 400) : '';
+    $set = $s2 !== $s4 && strpos($s2, '_w200.webp') !== false && strpos($s4, '_w400.webp') !== false ? ' srcset="' . e($s2) . ' 200w, ' . e($s4) . ' 400w" sizes="(max-width: 600px) 46vw, 220px"' : '';
+    $img = $it['photo'] ? '<img src="' . e($s4) . '"' . $set . ' alt="' . e($it['name']) . '" ' . (store_card_n() < 3 ? '' : 'loading="lazy" ') . 'decoding="async" width="300" height="300" onload="this.classList.add(\'ld\')">'
                         : '<span class="noimg">' . store_icon(store_cat_icon(($it['cat_name'] ?? '') . ' ' . $it['name'])) . '</span>';
     $data = ' data-id="' . (int)$it['id'] . '" data-n="' . e($it['name']) . '" data-p="' . e($p) . '" data-f="' . e($it['photo'] ? base_url($it['photo']) : '') . '" data-m="' . e($it['model']) . '"';
-    $wl = '<button type="button" class="wl" data-wish="' . (int)$it['id'] . '" aria-label="Add to wishlist">' . store_icon('heart') . '</button>';
-    $qty = '<span class="qty"><button type="button" data-q="-1" aria-label="One less">−</button><span data-qn>1</span><button type="button" data-q="1" aria-label="One more">+</button></span>';
+    $wl = '<button type="button" class="wl" data-wish="' . (int)$it['id'] . '" aria-pressed="false" aria-label="Add ' . e($it['name']) . ' to wishlist">' . store_icon('heart') . '</button>';
+    $qty = '<span class="qty"><button type="button" data-q="-1" aria-label="One less ' . e($it['name']) . '">−</button><span data-qn>1</span><button type="button" data-q="1" aria-label="One more ' . e($it['name']) . '">+</button></span>';
     $pin = $c['admin'] ? '<button type="button" class="pin-btn' . ((int)($it['web_priority'] ?? 0) ? ' on' : '') . '" data-pin="' . (int)$it['id'] . '" title="Admin: show this product first">📌 ' . ((int)($it['web_priority'] ?? 0) ? 'Pinned' : 'Pin') . '</button>' : '';
     [$mrp, $off] = store_mrp($it, $p);
     if ($off >= 1 && !$tag) $tag = '-' . $off . '%';
     $tagH = $tag ? '<span class="tag ' . e($tag === 'NEW' ? 'new' : ($tag === 'TOP' ? 'pin' : '')) . '">' . e($tag === 'TOP' ? 'TOP PICK' : $tag) . '</span>' : '';
-    $priceH = '<span class="price">₹' . money($p) . ($mrp ? ' <s>₹' . money($mrp) . '</s>' : '') . ($c['acct'] ? '<small>Your dealer price</small>' : '') . '</span>';
+    $priceH = $p > 0 ? '<span class="price">₹' . money($p) . ($mrp ? ' <s>₹' . money($mrp) . '</s>' : '') . ($c['acct'] ? '<small>Your dealer price</small>' : '') . '</span>'
+                     : '<span class="price" style="font-size:13px">Price on request</span>';
     $specs = store_specs($it);
     $specH = $specs ? '<span class="specs">' . implode('', array_map(fn($x) => '<span>' . store_icon($x[0]) . e($x[1]) . '</span>', $specs)) . '</span>' : '';
     if ($layout === 'list') { ?>
@@ -489,16 +503,16 @@ function store_cart_sheet() {
   <div class="sheet-h"><h2>Your Cart</h2><button class="hbtn" type="button" data-close aria-label="Close"><?= store_icon('x') ?></button></div>
   <div data-cart-lines></div>
   <div data-cart-empty class="empty" hidden><?= store_icon('bag') ?><h3>Your cart is empty</h3><p>Add products and they will wait here for you.</p><a class="btn" href="<?= e(base_url('catalog.php?view=all')) ?>">Browse products</a></div>
-  <form method="post" action="<?= e(base_url('catalog.php')) ?>" data-checkout>
+  <form method="post" action="<?= e(store_home_url()) ?>" data-checkout>
     <?= csrf_field() ?>
     <input type="hidden" name="do" value="order"><input type="hidden" name="cart_json" data-cart-json><input type="hidden" name="ads_ok" value=""><input type="text" name="website" value="" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
     <div class="subt" data-ship-rows hidden><span>Products</span><span data-cart-goods></span><span data-ship-lab></span><span data-ship-amt></span></div>
     <div class="tot"><span>Total</span><span data-cart-total>₹0</span></div>
     <div class="field"><label for="co_n">Your name *</label><input id="co_n" name="customer_name" required minlength="2" maxlength="120" autocomplete="name" value="<?= e($pre['name']) ?>"></div>
     <div class="field"><label for="co_m">Mobile (WhatsApp) *</label><input id="co_m" name="mobile" type="tel" inputmode="numeric" required pattern="[0-9+ ]{10,15}" autocomplete="tel" value="<?= e($pre['mobile']) ?>"></div>
-    <div class="field"><label>Delivery or pickup</label>
-      <div class="seg"><input type="radio" name="fulfil" id="f_d" value="Home delivery" checked><label for="f_d"><?= store_icon('truck') ?>Delivery</label>
-        <input type="radio" name="fulfil" id="f_p" value="Shop pickup"><label for="f_p"><?= store_icon('store') ?>Shop pickup</label></div></div>
+    <fieldset class="field" style="border:0;padding:0;margin:0 0 12px"><legend style="font-weight:600;font-size:13.5px;margin-bottom:6px">Delivery or pickup</legend>
+      <div class="seg" role="radiogroup"><input type="radio" name="fulfil" id="f_d" value="Home delivery" checked><label for="f_d"><?= store_icon('truck') ?>Delivery</label>
+        <input type="radio" name="fulfil" id="f_p" value="Shop pickup"><label for="f_p"><?= store_icon('store') ?>Shop pickup</label></div></fieldset>
     <div data-addr>
       <div class="field"><label for="co_a">Address</label><input id="co_a" name="address" maxlength="255" autocomplete="street-address" value="<?= e($pre['address']) ?>"></div>
       <div class="two" style="grid-template-columns:1.4fr 1fr">
@@ -523,7 +537,7 @@ function store_cart_sheet() {
 function store_bottom_nav($active = 'home') {
     $c = store_ctx(); ?>
 <nav class="bnav" aria-label="Main">
-  <a href="<?= e(base_url('catalog.php')) ?>" class="<?= $active === 'home' ? 'on' : '' ?>"><?= store_icon('home') ?>Home</a>
+  <a href="<?= e(store_home_url()) ?>" class="<?= $active === 'home' ? 'on' : '' ?>"><?= store_icon('home') ?>Home</a>
   <a href="<?= e(base_url('catalog.php?view=cats')) ?>" class="<?= $active === 'cats' ? 'on' : '' ?>"><?= store_icon('grid') ?>Categories</a>
   <?php if ($c['wa']): ?><a class="wa-n" href="https://wa.me/<?= e($c['wa']) ?>" target="_blank" rel="noopener"><span class="wa-c"><?= store_icon('wa') ?></span>WhatsApp</a><?php else: ?><button type="button" data-open="cart"><?= store_icon('cart') ?><span class="badge-n" data-cart-n data-n="0">0</span>Cart</button><?php endif; ?>
   <a href="<?= e(base_url('catalog.php?view=wish')) ?>" class="<?= $active === 'wish' ? 'on' : '' ?>"><?= store_icon('heart') ?><span class="badge-n" data-wish-n data-n="0">0</span>Wishlist</a>
@@ -543,12 +557,16 @@ function store_footer() {
       <?php if (trim((string)$co['address']) !== ''): ?><p style="margin-top:8px;display:flex;gap:6px"><?= store_icon('pin') ?><span><?= e($co['address']) ?></span></p><?php endif; ?>
       <?php if (!empty($co['phone'])): ?><a href="tel:<?= e(preg_replace('/[^\d+]/', '', $co['phone'])) ?>">📞 <?= e($co['phone']) ?></a><?php endif; ?>
       <?php if ($c['wa']): ?><a href="https://wa.me/<?= e($c['wa']) ?>" target="_blank" rel="noopener">💬 WhatsApp +<?= e($c['wa']) ?></a><?php endif; ?>
+      <?php if (store_hours_text() !== ''): ?><p class="muted" style="margin-top:6px">🕘 Open <?= e(store_hours_text()) ?></p><?php endif; ?>
+      <?php if ($c['own']): ?><a href="<?= e(seo_map_link()) ?>" target="_blank" rel="noopener">🧭 Directions on Google Maps</a><?php endif; ?>
+      <?php foreach (seo_same_as() as $sa): $host = preg_replace('/^www\./', '', (string)parse_url($sa, PHP_URL_HOST)); ?><a href="<?= e($sa) ?>" target="_blank" rel="noopener me"><?= e(ucfirst(preg_replace('/\.(com|in|co\.in)$/', '', $host))) ?></a><?php endforeach; ?>
     </div>
-    <div><h3>Categories</h3><?php foreach (array_slice($groups, 0, 12) as $g): ?><a href="<?= e(seo_slug($g['name']) !== '' ? seo_cat_url($g['name']) : store_group_url($g['name'])) ?>"><?= e($g['name']) ?></a><?php endforeach; ?>
+    <div><h3>Categories</h3><?php foreach (array_slice($groups, 0, 12) as $g): ?><a href="<?= e(seo_slug($g['name']) !== '' ? seo_cat_url($g['name']) : store_group_url($g['name'])) ?>"><?= e(str_replace(" | ", " & ", $g["name"])) ?></a><?php endforeach; ?>
       <a href="<?= e(base_url('catalog.php?view=cats')) ?>">All categories →</a></div>
     <div><h3>Services</h3><?php foreach (seo_services() as $slug => $sv): ?><a href="<?= e(seo_service_url($slug)) ?>"><?= e($sv['name']) ?></a><?php endforeach; ?></div>
     <div><h3>Help</h3>
       <a href="<?= e(base_url('catalog.php?dregister=1')) ?>">Dealer Registration</a><a href="<?= e(base_url('referral.php')) ?>">Refer &amp; Earn</a>
+      <a href="<?= e(base_url('about.php')) ?>">About Us &amp; Contact</a>
       <a href="<?= e(base_url('blog')) ?>">Buying Guides &amp; Blog</a>
       <a href="<?= e(base_url('privacy.php')) ?>">Privacy Policy</a><a href="<?= e(base_url('terms.php')) ?>">Terms &amp; Conditions</a><a href="<?= e(base_url('shipping_policy.php')) ?>">Shipping &amp; Returns</a>
       <?php if (!current_user()): ?><a href="<?= e(base_url('catalog.php?view=account&tab=staff')) ?>">Staff Login</a><?php endif; ?></div>
@@ -587,49 +605,72 @@ function store_tail($active = 'home', $index = null) {
  *  shop's own numbers, chips to narrow down, the product list, and an FAQ
  *  whose every answer comes from the same data. */
 function store_landing($kind, $name, array $items, $canonical) {
-    $c = store_ctx(); $city = shop_city() ?: 'Dwarka';
+    $c = store_ctx(); $city = shop_city() ?: 'Dwarka'; $place = shop_place();
     $f = trim((string)get('f'));
-    $prices = array_map(fn($i) => dealer_price($i['selling_price'], $c['pct']), array_filter($items, fn($i) => $i['selling_price'] > 0)) ?: [0];
+    $disp = str_replace(' | ', ' & ', $name);   // "Printer | Scanner" reads "Printer & Scanner"
+    $nm = fn($n, $one, $many) => $n . ' ' . ($n === 1 ? $one : $many);
+    // the price floor: priced products only, and in a category page not the stray accessory filed with it
+    $priced = array_values(array_filter($items, fn($i) => (float)$i['selling_price'] > 0 && !store_is_service($i)));
+    $prices = array_map(fn($i) => dealer_price($i['selling_price'], $c['pct']), $priced);
     $other = [];
     foreach ($items as $i) { $k = $kind === 'cat' ? trim((string)$i['brand']) : (string)($i['cat_name'] ?? ''); if ($k !== '') $other[$k] = ($other[$k] ?? 0) + 1; }
     arsort($other);
     $list = store_sort($f !== '' ? array_values(array_filter($items, fn($i) => strcasecmp($kind === 'cat' ? trim((string)$i['brand']) : (string)($i['cat_name'] ?? ''), $f) === 0)) : $items);
     $inStockN = count(array_filter($items, fn($i) => (float)($c['stock'][(int)$i['id']] ?? 0) > 0));
-    $topOther = array_slice(array_keys($other), 0, 6);
-    // "from ₹" uses the real starting price of the range, not a stray cap or connector filed with it
-    sort($prices); $from = $prices[(int)floor((count($prices) - 1) * 0.1)];
+    $topOther = array_map(fn($x) => str_replace(' | ', ' & ', $x), array_slice(array_keys($other), 0, 6));
+    sort($prices);
+    // one "from" figure for title, description, H1 line and FAQ: the real start of the range (10th percentile), never 0
+    $from = $prices ? $prices[(int)floor((count($prices) - 1) * 0.1)] : 0;
+    $to = $prices ? max($prices) : 0;
+    $fromTxt = $from > 0 ? ' from ' . seo_inr($from) : '';
+    $n = count($items);
     if ($kind !== 'brand') {
-        $title = $name . ' Price in ' . $city . ' – ' . count($items) . ' Models from ' . seo_inr($from) . ' | ' . $c['app'];
-        if (mb_strlen($title) > 68) $title = $name . ' Price in ' . $city . ' – from ' . seo_inr($from);
+        $title = $disp . ' Price in ' . $city . ', Gujarat' . ($from > 0 ? ' – from ' . seo_inr($from) : '') . ' | ' . $c['app'];
+        if (mb_strlen($title) > 62) $title = $disp . ' Price in ' . $city . ($from > 0 ? ' – from ' . seo_inr($from) : '') . ' | ' . $c['app'];
+        if (mb_strlen($title) > 62) $title = $disp . ' Price in ' . $city . ($from > 0 ? ' – from ' . seo_inr($from) : '');
         if ($kind === 'group') {   // a main category: its whole price list
-            $title = $name . ' Price List in ' . $city . ' – ' . count($items) . ' Products from ' . seo_inr($from) . ' | ' . $c['app'];
-            if (mb_strlen($title) > 68) $title = $name . ' Price List in ' . $city . ' – ' . count($items) . ' Products';
+            $title = $disp . ' Price List in ' . $city . ', Gujarat | ' . $c['app'];
+            if (mb_strlen($title) > 62) $title = $disp . ' Price List in ' . $city . ' | ' . $c['app'];
+            if (mb_strlen($title) > 62) $title = $disp . ' Price List in ' . $city;
         }
-        $h1 = $name . ' in ' . $city;
-        $desc = 'Buy ' . $name . ' in ' . shop_place() . ' at ' . $c['app'] . ': ' . count($items) . ' products from ₹' . money($from) . ($topOther ? ', brands ' . implode(', ', array_slice($topOther, 0, 5)) : '') . '. Price and stock shown, warranty, WhatsApp ordering.';
+        $h1 = $disp . ' in ' . $city . ', Gujarat';
+        $desc = $disp . ' at ' . $c['app'] . ', ' . $place . ': ' . $nm($n, 'product', 'products') . $fromTxt . ($topOther ? ' – ' . implode(', ', array_slice($topOther, 0, 4)) : '') . '. Price and stock shown; order on WhatsApp or visit the shop.';
     } else {
-        $title = $name . ' Price List in ' . $city . ' – ' . count($items) . ' Products | ' . $c['app'];
-        if (mb_strlen($title) > 68) $title = $name . ' Price List in ' . $city . ' | ' . $c['app'];
-        $h1 = $name . ' products in ' . $city;
-        $desc = 'Genuine ' . $name . ' products at ' . $c['app'] . ', ' . shop_place() . ': ' . count($items) . ' items' . ($topOther ? ' — ' . implode(', ', array_slice($topOther, 0, 5)) : '') . ', from ₹' . money($from) . '. Warranty and WhatsApp ordering.';
+        $title = $disp . ' Price List in ' . $city . ', Gujarat | ' . $c['app'];
+        if (mb_strlen($title) > 62) $title = $disp . ' Price List in ' . $city . ' | ' . $c['app'];
+        $h1 = $disp . ' products in ' . $city . ', Gujarat';
+        $desc = 'Genuine ' . $disp . ' products at ' . $c['app'] . ', ' . $place . ': ' . $nm($n, 'item', 'items') . ($topOther ? ' – ' . implode(', ', array_slice($topOther, 0, 4)) : '') . $fromTxt . '. Warranty and WhatsApp ordering.';
     }
+    $desc = seo_fit($desc, 158);
     $faqs = [
-        "What is the price of $name at {$c['app']}?" => count($items) . ' ' . $name . ' products are listed, from ₹' . money(min($prices)) . ' to ₹' . money(max($prices)) . '. Each product shows its current price.',
-        "Are they in stock in $city?" => $inStockN . ' of them are on our shelf right now; the rest can be ordered — each product shows its stock.',
+        "What is the price of $disp at {$c['app']}?" => $prices ? $nm(count($prices), $disp . ' product is', $disp . ' products are') . ' listed with a price, from ' . seo_inr($from) . ($to > $from ? ' to ' . seo_inr($to) : '') . '. Each product shows its current price.'
+                                                             : 'Ask us on WhatsApp for the current price – it depends on the model and the work.',
+        "Are they in stock in $city?" => $inStockN . ' of them ' . ($inStockN === 1 ? 'is' : 'are') . ' on our shelf right now; the rest can be ordered – each product shows its stock.',
     ];
-    if ($topOther) $faqs[$kind === 'cat' ? "Which brands of $name do you sell?" : "Which $name products do you have?"] = implode(', ', $topOther) . (count($other) > 6 ? ' and more.' : '.');
-    if ($c['wa']) $faqs['Can I order on WhatsApp?'] = 'Yes — add products to the cart and press "Order on WhatsApp", or send us the model number.';
+    if ($topOther) $faqs[$kind === 'cat' ? "Which brands of $disp do you sell?" : "Which $disp products do you have?"] = implode(', ', $topOther) . (count($other) > 6 ? ' and more.' : '.');
+    if ($c['wa']) $faqs['Can I order on WhatsApp?'] = 'Yes – add products to the cart and press "Order on WhatsApp", or send us the model number.';
+    $origName = $name; $name = $disp;
+    $allSvc = $items && count(array_filter($items, 'store_is_service')) === count($items);
+    // the matching service page and hand-written guides: a category page should lead to them
+    require_once __DIR__ . '/guides.php';
+    $hay = $origName . ' ' . implode(' ', array_slice(array_column($items, 'name'), 0, 20));
+    $svcLinks = [];
+    foreach (['cctv-installation' => '/cctv|camera|dvr|nvr|surveillance|security/i', 'laptop-repair' => '/laptop/i', 'computer-repair' => '/desktop|ram|ssd|processor|motherboard|cabinet|smps/i',
+              'printer-repair' => '/printer|toner|ink|cartridge/i', 'networking' => '/router|switch|network|lan|wifi|access point/i', 'data-recovery' => '/hard disk|hdd|pendrive|pen drive|memory card|storage/i',
+              'software-installation' => '/software|antivirus|windows/i', 'amc' => '/amc|maintenance/i'] as $sl => $re) if (preg_match($re, $origName) && isset(seo_services()[$sl])) $svcLinks[$sl] = seo_services()[$sl]['name'];
+    $guideLinks = array_slice(array_filter(guides(), fn($g) => preg_match($g['match'], $origName . ' ' . $hay)), 0, 3, true);
     $ld = ['@context' => 'https://schema.org', '@type' => 'ItemList', 'name' => $h1, 'itemListElement' => []];
     foreach (array_slice($list, 0, 30) as $pos => $i) $ld['itemListElement'][] = ['@type' => 'ListItem', 'position' => $pos + 1, 'name' => $i['name'], 'url' => seo_product_url($i)];
     $head = seo_jsonld($ld) . seo_breadcrumbs([[$c['app'], base_url('') . '/'], [$name]]) . seo_faq_jsonld($faqs) . seo_localbusiness_jsonld();
-    store_head($title, $desc, $canonical, $head, $f !== '' ? 'noindex, follow' : '');
+    store_head($title, $desc, $canonical, $head, $f !== '' || $allSvc ? 'noindex, follow' : '');
     store_header('back', $name);
-    store_nav(store_groups(store_items()), $kind !== 'brand' ? (store_parents()[$name] ?? $name) : '');
+    store_nav(store_groups(store_items()), $kind !== 'brand' ? (store_parents()[$origName] ?? $origName) : '');
     $img = ''; foreach ($list as $i) if (store_promotable($i)) { $img = base_url($i['photo']); break; } ?>
 <main>
   <section class="sec" style="margin-top:4px">
     <div class="cathead"><span class="ti"><?php if ($img): ?><img src="<?= e(store_img($img, 160)) ?>" alt="" width="64" height="64"><?php else: ?><?= store_icon(store_cat_icon($name)) ?><?php endif; ?></span>
-      <h1><?= e($h1) ?><small><?= count($items) ?> products · from ₹<?= money(min($prices)) ?> · <?= $inStockN ?> in stock</small></h1></div>
+      <h1><?= e($h1) ?></h1></div>
+    <p class="muted" style="margin:-4px 0 10px;font-size:13.5px"><?= e($nm($n, 'product', 'products')) ?><?= $from > 0 ? ' · from ₹' . money($from) : '' ?> · <?= $inStockN ?> in stock</p>
     <?php if (count($other) > 1): ?><div class="chips" style="margin-bottom:10px">
       <a class="chip <?= $f === '' ? 'on' : '' ?>" href="<?= e($canonical) ?>">All</a>
       <?php foreach (array_slice($other, 0, 20, true) as $k => $n): ?><a class="chip <?= strcasecmp($f, $k) === 0 ? 'on' : '' ?>" href="<?= e($canonical . '?f=' . rawurlencode($k)) ?>"><?= e($k) ?> <span class="n"><?= $n ?></span></a><?php endforeach; ?>
@@ -642,6 +683,12 @@ function store_landing($kind, $name, array $items, $canonical) {
       <p><?= e($desc) ?><?= $c['own'] ? ' Visit the shop to see them, or order online and we confirm on WhatsApp before delivery.' : '' ?></p>
       <?php if ($topOther): ?><div class="chips" style="flex-wrap:wrap;margin-top:10px"><?php foreach ($topOther as $k): $u = $kind === 'cat' ? seo_brand_url($k) : seo_cat_url($k); ?><a class="chip" href="<?= e($u) ?>"><?= e($k) ?></a><?php endforeach; ?></div><?php endif; ?>
     </div>
+    <?php if ($svcLinks || $guideLinks): ?><div class="panel" style="font-size:14px;line-height:1.6;margin-top:10px">
+      <h2 style="font-size:16px;margin-bottom:6px">Help choosing and fitting <?= e($name) ?></h2>
+      <ul style="margin:0;padding-left:18px">
+        <?php foreach ($svcLinks as $sl => $sn): ?><li><a href="<?= e(seo_service_url($sl)) ?>"><?= e($sn) ?> in <?= e($city) ?></a> – done by our own team</li><?php endforeach; ?>
+        <?php foreach ($guideLinks as $gs => $gg): ?><li><a href="<?= e(guide_url($gs)) ?>"><?= e($gg['h1']) ?></a></li><?php endforeach; ?>
+      </ul></div><?php endif; ?>
   </section>
   <section class="sec faq" style="max-width:820px"><div class="sec-h"><h2>Questions about <?= e($name) ?></h2></div>
     <?php foreach ($faqs as $q => $a): ?><details><summary><?= e($q) ?></summary><p><?= e($a) ?></p></details><?php endforeach; ?></section>
