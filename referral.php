@@ -64,6 +64,8 @@ $statusLabel = ['pending' => '⏳ Orders pending', 'approved' => '✅ Credited (
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e($app_name) ?> — Refer &amp; Earn</title>
+<meta name="description" content="Refer friends to <?= e($app_name) ?> and earn rewards on their purchases. How the Refer &amp; Earn programme works.">
+<meta name="robots" content="noindex, follow">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css?v=3">
 <style>

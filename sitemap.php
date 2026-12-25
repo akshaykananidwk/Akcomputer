@@ -16,6 +16,7 @@
 // declaration - Google rejects the whole file over a single leading byte.
 require_once __DIR__ . '/includes/init.php';
 require_once __DIR__ . '/includes/seo.php';
+require_once __DIR__ . '/includes/store_ui.php';
 
 ini_set('display_errors', '0');
 while (ob_get_level()) ob_end_clean();
@@ -43,10 +44,7 @@ echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
 // ---------- /sitemap.xml = the index of all five ----------
 if ($part === '' || !in_array($part, $parts, true)) {
     echo '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
-    foreach ($parts as $p) {
-        $lm = sm_mod();
-        echo '<sitemap><loc>' . e(base_url('sitemap-' . $p . '.xml')) . '</loc>' . ($lm ? '<lastmod>' . date('Y-m-d', strtotime($lm)) . '</lastmod>' : '') . '</sitemap>' . "\n";
-    }
+    foreach ($parts as $p) echo '<sitemap><loc>' . e(base_url('sitemap-' . $p . '.xml')) . '</loc></sitemap>' . "\n";   // no lastmod rather than a guessed one
     echo '</sitemapindex>';
     exit;
 }
@@ -54,16 +52,17 @@ if ($part === '' || !in_array($part, $parts, true)) {
 echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' . "\n";
 
 if ($part === 'main') {
-    $pol = date('Y-m-d', filemtime(__DIR__ . '/shipping_policy.php'));
+    // pages written by hand carry no lastmod: the file date is the date of the last update of the program, not of the page
     sm_url(base_url('') . '/', '', '', sm_mod());
     sm_url(base_url('catalog.php?view=all'), '', '', sm_mod());
-    sm_url(base_url('about.php'), '', '', date('Y-m-d', filemtime(__DIR__ . '/about.php')));
-    sm_url(base_url('services.php'), '', '', date('Y-m-d', filemtime(__DIR__ . '/includes/seo.php')));
-    foreach (seo_services() as $slug => $sv) sm_url(seo_service_url($slug), '', '', date('Y-m-d', filemtime(__DIR__ . '/includes/seo.php')));
-    sm_url(base_url('privacy.php'), '', '', date('Y-m-d', filemtime(__DIR__ . '/privacy.php')));
-    sm_url(base_url('terms.php'), '', '', date('Y-m-d', filemtime(__DIR__ . '/terms.php')));
-    sm_url(base_url('shipping_policy.php'), '', '', $pol);
-    sm_url(base_url('referral.php'), '', '', date('Y-m-d', filemtime(__DIR__ . '/referral.php')));
+    sm_url(base_url('catalog.php?view=cats'), '', '', sm_mod());
+    sm_url(base_url('catalog.php?view=brands'), '', '', sm_mod());
+    sm_url(base_url('about.php'));
+    sm_url(base_url('services.php'));
+    foreach (seo_services() as $slug => $sv) sm_url(seo_service_url($slug));
+    sm_url(base_url('shipping_policy.php'));
+    sm_url(base_url('privacy.php'));
+    sm_url(base_url('terms.php'));
 }
 
 if ($part === 'categories') {
@@ -101,8 +100,9 @@ if ($part === 'blog') {
 if ($part === 'prices') { echo '</urlset>'; exit; }
 if ($part === 'products') {
     // each product with its photo, so the photos can be found in Google Images as well
-    $items = all('SELECT id, name, brand, model, photo, created_at, updated_at FROM items WHERE is_active = 1 AND show_on_website = 1 AND selling_price > 0 ORDER BY id');
-    foreach ($items as $it) sm_url(seo_product_url($it), '', '', $it['updated_at'] ?: $it['created_at'], trim((string)$it['photo']) !== '' ? base_url($it['photo']) : '', (string)$it['name']);
+    $items = all('SELECT i.id, i.name, i.brand, i.model, i.photo, i.item_type, i.created_at, i.updated_at, c.name cat_name FROM items i LEFT JOIN categories c ON c.id = i.category_id
+                  WHERE i.is_active = 1 AND i.show_on_website = 1 AND i.selling_price > 0 ORDER BY i.id');
+    foreach ($items as $it) if (!store_is_service($it)) sm_url(seo_product_url($it), '', '', $it['updated_at'] ?: $it['created_at'], trim((string)$it['photo']) !== '' ? base_url($it['photo']) : '', (string)$it['name']);
 }
 
 echo '</urlset>';

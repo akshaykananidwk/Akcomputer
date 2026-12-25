@@ -414,8 +414,8 @@ if ($view === 'all') {
     if ($fG !== '' && $fCat === '' && $fBrand === '' && $fQ === '' && seo_slug($fG) !== '' && in_array($fG, array_column(store_groups(store_items()), 'name'), true)) $canon = seo_cat_url($fG);
     if ($fQ !== '' || $fBrand !== '' || $fStock || $fSort !== 'popular' || $fMin || $fMax || $page > 1 || $fCat !== '' || $fx) $robots = 'noindex, follow';
     if ($robots !== '') $canon = '';   // a noindexed filter view does not also point its canonical somewhere else
-} elseif ($view === 'brands') { $hdrMode = 'back'; $hdrTitle = 'Shop By Brand'; $title = 'Shop By Brand | ' . $c['app'] . ' ' . $city; $canon = base_url('catalog.php?view=brands');
-} elseif ($view === 'cats') { $hdrMode = 'back'; $hdrTitle = 'All Categories'; $title = 'All Categories | ' . $c['app'] . ' ' . $city; $canon = base_url('catalog.php?view=cats'); }
+} elseif ($view === 'brands') { $hdrMode = 'back'; $hdrTitle = 'Shop By Brand'; $title = 'Brands in ' . $city . ', Gujarat | ' . $c['app']; $canon = base_url('catalog.php?view=brands'); $metaDesc = 'All brands we sell in ' . shop_place() . ': ' . implode(', ', array_slice(array_column(seo_brands(), 'name'), 0, 5)) . ' and more. Tap a brand to see its products with price and stock.';
+} elseif ($view === 'cats') { $hdrMode = 'back'; $hdrTitle = 'All Categories'; $title = 'All Categories in ' . $city . ', Gujarat | ' . $c['app']; $canon = base_url('catalog.php?view=cats'); $metaDesc = 'All product categories in ' . shop_place() . ': CCTV, computers, laptops, printers, networking, storage and accessories, with price and stock.'; }
 elseif ($view === 'wish') { $hdrMode = 'back'; $hdrTitle = 'Wishlist'; $title = 'My Wishlist | ' . $c['app']; $robots = 'noindex'; $canon = ''; }
 elseif ($view === 'account') { $hdrMode = 'back'; $hdrTitle = 'My Account'; $title = 'My Account | ' . $c['app']; $robots = 'noindex'; $canon = ''; }
 // tracking: the search and its first results (the same words count once a visit, however they are filtered); nothing at all on account pages, or when a phone number / e-mail was typed in the search box
@@ -430,7 +430,7 @@ if ($orderNew) echo '<script>document.body.dataset.ordered="1"</script>';
 store_header($hdrMode, $hdrTitle, $fQ);
 store_nav($groups, $view === 'brands' ? '#brands' : $fG);
 $tileHtml = function ($t) { ?>
-  <a class="tile" href="<?= e(store_group_url($t['name'])) ?>"><span class="ti"><?php if ($t['img']): ?><img src="<?= e(store_img($t['img'], 200)) ?>" alt="" loading="lazy" width="64" height="64"><?php else: ?><?= store_icon(store_cat_icon($t['name'])) ?><?php endif; ?></span><span><?= e($t['name']) ?></span></a>
+  <a class="tile" href="<?= e(store_group_url($t['name'])) ?>"><span class="ti"><?php if ($t['img']): ?><img src="<?= e(store_img($t['img'], 200)) ?>" alt="" loading="lazy" width="64" height="64"><?php else: ?><?= store_icon(store_cat_icon($t['name'])) ?><?php endif; ?></span><span><?= e(str_replace(" | ", " & ", $t["name"])) ?></span></a>
 <?php };
 ?>
 <main>
@@ -565,11 +565,11 @@ $tileHtml = function ($t) { ?>
 
 <?php elseif ($view === 'cats'): $byG = []; foreach (seo_cats() as $cc) { $g = store_parents()[$cc['name']] ?? $cc['name']; $byG[$g][] = $cc['name']; } ?>
   <section class="sec">
-    <div class="sec-h"><h2>All Categories</h2></div>
+    <div class="sec-h"><h1 style="font-size:22px;margin:0">All Categories – <?= e($c['app']) ?>, <?= e(shop_place()) ?></h1></div>
     <div class="crows">
     <?php foreach ($tiles as $t): $kids = array_filter($byG[$t['name']] ?? [], fn($k) => $k !== $t['name']); ?>
       <a class="crow" href="<?= e(store_group_url($t['name'])) ?>"><span class="ti"><?php if ($t['img']): ?><img src="<?= e(store_img($t['img'], 200)) ?>" alt="" loading="lazy" width="64" height="64"><?php else: ?><?= store_icon(store_cat_icon($t['name'])) ?><?php endif; ?></span>
-        <span><b><?= e($t['name']) ?></b><small><?= e($kids ? implode(', ', $kids) : $t['n'] . ' products') ?></small></span><?= store_icon('next') ?></a>
+        <span><b><?= e(store_disp($t['name'])) ?></b><small><?= e($kids ? implode(', ', array_map('store_disp', $kids)) : $t['n'] . ' products') ?></small></span><?= store_icon('next') ?></a>
     <?php endforeach; ?>
     </div>
   </section>
@@ -713,7 +713,7 @@ $tileHtml = function ($t) { ?>
     <div><?= store_icon('check') ?>Warranty<br>&amp; service</div>
   </div>
   <?php $coH = $c['co']; $phH = trim((string)$coH['phone']) ?: ($c['wa'] ? '+' . $c['wa'] : ''); ?>
-  <p class="intro" style="margin:12px 2px 0;font-size:14.5px;line-height:1.6"><?= e($c['app']) ?> is a computer, laptop and CCTV shop<?= trim((string)$coH['address']) !== '' ? ' at ' . e($coH['address']) : ' in ' . e(shop_place()) ?>. We sell computers, parts, printers, networking and CCTV equipment with price and stock shown online, install CCTV and repair laptops, desktops and printers.<?= $phH !== '' ? ' Call or WhatsApp <a href="tel:' . e(phone_e164($phH)) . '" style="font-weight:700">' . e($phH) . '</a>.' : '' ?><?= store_hours_text() !== '' ? ' Open ' . e(store_hours_text()) . '.' : '' ?></p>
+  <div class="visitbar"><?php if ($phH !== ''): ?><a class="btn" href="tel:<?= e(phone_e164($phH)) ?>"><?= store_icon('phone') ?>Call</a><?php endif; ?><a class="btn ghost" href="<?= e(seo_map_link()) ?>" target="_blank" rel="noopener"><?= store_icon('pin') ?>Directions</a><?php if (store_hours_text() !== ''): ?><span class="muted"><?= e(store_hours_text()) ?></span><?php endif; ?></div>
   </section>
   <?php endif; ?>
 
@@ -723,6 +723,7 @@ $tileHtml = function ($t) { ?>
     <div class="tiles"><?php foreach (array_slice($tiles, 0, 8) as $t) $tileHtml($t); ?></div>
   </section>
   <?php endif; ?>
+  <?php if ($ownShop): ?><section class="sec"><p class="intro" style="margin:0 2px;font-size:14.5px;line-height:1.6"><?= e($c['app']) ?> is a computer, laptop and CCTV shop<?= trim((string)$coH['address']) !== '' ? ' at ' . e($coH['address']) : ' in ' . e(shop_place()) ?>. We sell computers, parts, printers, networking and CCTV equipment with price and stock shown online, install CCTV and repair laptops, desktops and printers.<?= $phH !== '' ? ' Call or WhatsApp <a href="tel:' . e(phone_e164($phH)) . '" style="font-weight:700">' . e($phH) . '</a>.' : '' ?><?= store_hours_text() !== '' ? ' Open ' . e(store_hours_text()) . '.' : '' ?></p></section><?php endif; ?>
 
 
   <?php $dId = (int)setting('store_deal_item'); $dE = trim(setting('store_deal_ends', ''));

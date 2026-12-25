@@ -232,7 +232,7 @@ function seo_footer() {
 /** Local-service landing pages: real content, one page per service keyword. */
 function seo_services() {
     $app = setting('app_name', 'AK Computer');
-    return [
+    $list = [
         'cctv-installation' => [
             'name' => 'CCTV Camera Installation', 'emoji' => '📹',
             'title' => 'CCTV Camera Installation in ' . shop_place() . ' | ' . $app,
@@ -249,15 +249,15 @@ function seo_services() {
         'computer-repair' => [
             'name' => 'Computer & Desktop Repair', 'emoji' => '🖥️',
             'title' => 'Computer Repair in ' . shop_city() . ' — Desktop PC Repair & Upgrade | ' . $app,
-            'desc' => 'Desktop repair in ' . shop_place() . ': slow PC, no display, virus, SSD/RAM upgrade. Data saved before formatting; most work done the same day.',
+            'desc' => 'Desktop repair in ' . shop_place() . ': slow PC, no display, virus, SSD/RAM upgrade. We try to save your data first; most work is done the same day.',
             'paras' => [
                 'Computer not starting? Running slow? No display? — for desktop computer repairs of every kind ' . $app . ' bring it in. Most work is done the same day.',
-                'An SSD or RAM upgrade makes even an old computer as fast as a new one. When formatting, we always save your data first.',
+                'An SSD or RAM upgrade makes even an old computer as fast as a new one. Before formatting we try to back up your data – please keep your own copy of important files too.',
             ],
             'points' => ['No display / dead PC repair', 'SSD + RAM upgrade — double the speed', 'Virus cleaning + Windows setup', 'New and used computers bought and sold', 'We try to deliver the same day'],
             'faqs' => [
                 'The computer is slow, what should I do?' => 'Most often an SSD and RAM upgrade makes a computer 5 to 10 times faster. We check it and advise you honestly.',
-                'Will my data be safe?' => 'Yes, we take care of a data backup before any work.',
+                'Will my data be safe?' => 'We try to back up your data before any work, but please keep your own copy of important files – as our Terms say, we cannot be responsible for data loss.',
             ]],
         'laptop-repair' => [
             'name' => 'Laptop Repair', 'emoji' => '💻',
@@ -336,7 +336,7 @@ function seo_services() {
             'title' => 'Windows & Software Installation in ' . shop_city() . ' — Format, Setup | ' . $app,
             'desc' => 'Windows installation, formatting, MS Office, Tally, antivirus and driver setup in ' . shop_place() . ' at ' . $app . '. Data-safe formatting, same-day service.',
             'paras' => [
-                'Windows installation, formatting, MS Office, Tally, antivirus, printer drivers — we set up all your software properly. We always save your data before formatting.',
+                'Windows installation, formatting, MS Office, Tally, antivirus, printer drivers — we set up all your software properly. We try to back up your data before formatting; please keep your own copy too.',
                 'Just bought a new computer or laptop? Bring it in for the full setup — we will have it ready to use.',
             ],
             'points' => ['Windows + driver setup', 'MS Office / Tally', 'Antivirus + security', 'Data-safe formatting'],
@@ -344,6 +344,17 @@ function seo_services() {
                 'How long does formatting take?' => 'Usually done the same day — hand it in the morning and it is ready by evening.',
             ]],
     ];
+    // titles at most 60 characters: the long part after the dash goes first, then the shop's name
+    foreach ($list as &$sv) {
+        $t = $sv['title'];
+        if (mb_strlen($t) > 60) $t = preg_replace('/ — [^|]+(?= \|)/u', '', $t);
+        if (mb_strlen($t) > 60) $t = preg_replace('/, Gujarat(?= \|)/u', '', $t);
+        if (mb_strlen($t) > 60) $t = trim(preg_replace('/\s*\|[^|]*$/u', '', $t));
+        if (strpos($t, 'Gujarat') === false && mb_strlen($t) + 9 <= 60) $t = preg_replace('/ \|/u', ', Gujarat |', $t, 1);
+        $sv['title'] = $t;
+    }
+    unset($sv);
+    return $list;
 }
 
 /** More on each service page: how a job goes, what to send us, and the questions people ask before they call.
@@ -366,7 +377,7 @@ function seo_service_more($slug) {
                 'HD or IP camera – which is better?' => 'HD (analog) cameras with a DVR cost less and suit most homes and shops. IP cameras with an NVR give a sharper picture and use network cable with PoE. We explain both before you decide.',
             ], 'guides' => ['cctv-hard-disk-recording-days', 'cctv-camera-buying-guide-home-shop', 'cctv-power-supply-smps-or-adapter'], 'cats' => '/cctv|camera|dvr|nvr|surveillance|security/i'],
         'computer-repair' => [
-            'steps' => ['Bring the computer to the shop, or tell us the problem on WhatsApp first.', 'We check it and tell you the fault and the cost before repairing.', 'Your data is backed up before any formatting or disk work.', 'You get the computer back tested, with the bill and the parts warranty.'],
+            'steps' => ['Bring the computer to the shop, or tell us the problem on WhatsApp first.', 'We check it and tell you the fault and the cost before repairing.', 'We try to back up your data before any formatting or disk work – please keep your own copy too.', 'You get the computer back tested, with the bill and the parts warranty.'],
             'send' => ['The problem (no display, slow, restarting, virus, noise)', 'The computer model or its parts if you know them', 'Whether the data on it is important'],
             'faqs' => [
                 'Do you upgrade old computers with SSD and RAM?' => 'Yes. An SSD and more RAM is usually the cheapest way to make an old computer fast again; we check it and advise honestly.',
@@ -403,7 +414,7 @@ function seo_service_more($slug) {
             'faqs' => ['Who is AMC for?' => 'Offices, shops, schools, hospitals and hotels that want their computers and CCTV looked after through the year at a fixed cost.'],
             'guides' => [], 'cats' => ''],
         'software-installation' => [
-            'steps' => ['Bring the computer or laptop to the shop.', 'Your data is backed up first.', 'Windows, drivers and your software are installed and checked.'],
+            'steps' => ['Bring the computer or laptop to the shop.', 'We try to back up your data first – please keep your own copy too.', 'Windows, drivers and your software are installed and checked.'],
             'send' => ['Which software you need (Windows, MS Office, Tally, antivirus, printer drivers)'],
             'faqs' => [], 'guides' => [], 'cats' => '/software|antivirus/i'],
         'internet-broadband' => [
@@ -443,14 +454,16 @@ function seo_product_snippet(array $it, $price, $inStock, $kind = 'product') {
     $svc = function_exists('store_is_service') && store_is_service($it);
     if ($kind === 'price') {
         $title = "$short Price in $city: $p (" . date('M Y') . ')';
-        if (mb_strlen($title) > 68) $title = "$short Price: $p (" . date('M Y') . ')';
-        if (mb_strlen($title) > 72) $title = seo_short_name($it['name'], 40) . " Price: $p";
+        if (mb_strlen($title) > 60) $title = "$short Price in $city: $p";
+        if (mb_strlen($title) > 60) $title = "$short Price: $p";
+        if (mb_strlen($title) > 60) $title = seo_short_name($it['name'], max(24, 52 - mb_strlen($p))) . " Price: $p";
     } else {
-        $title = "$short – $p in $city | $app";
-        $code = trim((string)($it['model'] ?? '')) ?: (preg_match('/\(([A-Z0-9][A-Z0-9 .\/-]{3,24})\)\s*$/i', (string)$it['name'], $cm) ? trim($cm[1]) : '');
-        if ($code !== '' && stripos($short, $code) === false && preg_match('/\d/', $code) && mb_strlen("$short $code – $p | $app") <= 70) $title = "$short $code – $p | $app";
-        if (mb_strlen($title) > 68) $title = "$short – $p | $app";
-        if (mb_strlen($title) > 68) $title = seo_short_name($it['name'], 36) . " – $p | $app";
+        // at most 60 characters: the shop's name only when it fits, then the product name cut at a word
+        $code = trim((string)($it['model'] ?? ''));
+        $title = "$short – $p | $app";
+        if ($code !== '' && stripos($short, $code) === false && preg_match('/\d/', $code) && mb_strlen("$short $code – $p | $app") <= 60) $title = "$short $code – $p | $app";
+        if (mb_strlen($title) > 60) $title = "$short – $p";
+        if (mb_strlen($title) > 60) $title = seo_short_name($it['name'], max(24, 57 - mb_strlen($p))) . " – $p";
     }
     $facts = [];
     foreach (ic_facts($it) as [$lab, $val, $key]) {
@@ -462,11 +475,12 @@ function seo_product_snippet(array $it, $price, $inStock, $kind = 'product') {
     // the model number people type ("CP-URC-TC24PL3C") - Google shows it in bold when it matches
     $model = trim((string)($it['model'] ?? '')) ?: (preg_match('/\(([A-Z0-9][A-Z0-9 .\/-]{3,24})\)\s*$/', (string)$it['name'], $mm) ? trim($mm[1]) : '');
     $model = stripos($short, $model) === false ? $model : '';
-    if ($svc) return [mb_strlen("$short in $city | $app") <= 65 ? "$short in $city | $app" : "$short | $app",
-                      seo_fit("$short by $app, $city: done by our own technicians" . ((float)$price > 0 ? ", charge $p" : '') . ". Send the details on WhatsApp for a quote before the work starts.", 158)];
-    $desc = ($model !== '' ? "Model $model. " : '') . ($kind === 'price' ? "Today's price of $short in $city: $p. " : "$p · ")
-          . ($inStock ? "In stock today at $app, $city. " : "Available to order at $app, $city. ")
+    if ($svc) return [mb_strlen("$short in $city | $app") <= 60 ? "$short in $city | $app" : (mb_strlen("$short in $city") <= 60 ? "$short in $city" : seo_short_name($short, 60)),
+                      seo_fit("$short in $city, done by our own technicians" . ((float)$price > 0 ? ", charge $p" : '') . ". Send the details on WhatsApp for a quote before the work starts.", 158)];
+    // starts with the product (name, model), then price and stock - every product reads differently
+    $desc = $short . ($model !== '' ? " ($model)" : '') . ($kind === 'price' ? ": today's price in $city is $p. " : ": $p, ")
+          . ($kind === 'price' ? '' : ($inStock ? "in stock in $city. " : "available to order in $city. "))
           . ($facts ? implode(', ', $facts) . '. ' : '')
-          . ($wm > 0 ? "$wm months warranty · " : '') . 'Genuine, GST bill. Order on WhatsApp or pick up from the shop.';
+          . ($wm > 0 ? "$wm months warranty. " : '') . 'Genuine, with GST bill; order on WhatsApp or pick up from the shop.';
     return [$title, seo_fit($desc, 158)];
 }

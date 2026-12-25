@@ -16,7 +16,7 @@ $wa = $c['wa'];
 $ph = trim((string)$co['phone']) ?: ($wa ? '+' . $wa : '');
 $title = 'About ' . $app . ', ' . shop_place() . ' – Address, Hours & Contact';
 if (mb_strlen($title) > 65) $title = 'About ' . $app . ' – Address, Hours & Contact';
-$desc = seo_fit($app . ' is a computer, laptop and CCTV shop in ' . shop_place() . ($founded ? ' since ' . $founded : '') . '. Address, opening hours, phone, WhatsApp, GSTIN and the services we offer.', 158);
+$desc = seo_fit($app . ' is a computer, laptop and CCTV shop in ' . shop_place() . ($founded ? ' since ' . $founded : '') . '. Address, opening hours, phone, WhatsApp' . (!empty($co['gstin']) ? ', GSTIN' : '') . ' and the services we offer.', 158);
 
 $ld = ['@context' => 'https://schema.org', '@type' => 'AboutPage', 'url' => $url, 'name' => $title, 'about' => ['@id' => seo_store_id()], 'isPartOf' => ['@id' => seo_site_id()]];
 if ($owner !== '') $ld['mainEntity'] = ['@type' => 'Person', 'name' => $owner, 'worksFor' => ['@id' => seo_store_id()]];

@@ -149,7 +149,10 @@
   var viewed = $('[data-viewed]');
   if (viewed) { var rv = (store.get('akcSeen', []) || []).filter(function (x) { return String(x) !== viewed.dataset.viewed; }); rv.unshift(viewed.dataset.viewed); store.set('akcSeen', rv.slice(0, 16)); }
   var sb = $('.sticky-buy'), anchor = $('[data-buybar]');
-  if (sb && anchor && 'IntersectionObserver' in window) new IntersectionObserver(function (en) { sb.classList.toggle('show', !en[0].isIntersecting && en[0].boundingClientRect.top < 0); }).observe(anchor);
+  // the buy bar sticks above the bottom menu whenever the page's own Add to Cart is not fully in view - also on a small
+  // phone where it starts hidden under the menu, not only after scrolling past it
+  if (sb && anchor && 'IntersectionObserver' in window) new IntersectionObserver(function (en) { sb.classList.toggle('show', en[0].intersectionRatio < 1); },
+    { threshold: [0, 1], rootMargin: '0px 0px ' + (window.innerWidth < 960 ? '-72px' : '0px') + ' 0px' }).observe(anchor);
 
   // ---------- checkout ----------
   var form = $('[data-checkout]');
@@ -430,8 +433,8 @@ document.addEventListener('click', function (e) {
   if (v === 'no' || (v && need.split('').every(function (x) { return got.indexOf(x) > -1; }))) return;
   var what = [A.ga && 'Google Analytics', A.aw && 'Google Ads', A.px && 'Meta (Facebook / Instagram)'].filter(Boolean).join(', ');
   var b = document.createElement('div'); b.className = 'cookie'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Cookie notice');
-  b.innerHTML = '<p>' + (need ? 'We use cookies to keep you logged in, remember your cart and, if you agree, to see how the website is used' + (A.aw || A.px ? ' and which ads bring orders' : '') + ' (' + what + ').'
-    : 'We use only the cookies needed to keep you logged in and remember your cart.') + ' <a href="' + A.privacy + '">Privacy Policy</a></p>'
+  b.innerHTML = '<p>' + (need ? 'Cookies for login and cart and, if you agree, ' + (A.aw || A.px ? 'visits and ads' : 'visit statistics') + ' (' + what + ').'
+    : 'Only the cookies needed for login and your cart.') + ' <a href="' + A.privacy + '">Privacy</a></p>'
     + '<div>' + (need ? '<button class="btn ghost" type="button" data-c="no">Reject</button><button class="btn" type="button" data-c="y:' + need + '">Accept</button>' : '<button class="btn" type="button" data-c="ok">OK</button>') + '</div>';
   document.body.appendChild(b);
   b.addEventListener('click', function (e) {

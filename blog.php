@@ -59,14 +59,18 @@ if ($gslug !== '') {
 <?php store_footer(); store_end('home'); exit;
 }
 
+$blogIdx = setting('store_blog_index', '0') === '1';
 if (!$id) {
     // ---------- the list of guides ----------
+    if (!$blogIdx) $all = [];   // automatic per-product guides are switched off: the list shows the written guides only
     $q = trim((string)get('q'));
     $list = $q !== '' ? store_search($all, $q) : $all;
     $per = 24; $pages = max(1, (int)ceil(count($list) / $per)); $page = min(max(1, (int)get('page', 1)), $pages);
     $show = array_slice($list, ($page - 1) * $per, $per);
     $canon = blog_index_url() . ($page > 1 ? '?page=' . $page : '');
-    store_head('Buying Guides & Blog | ' . $brandName, "Product buying guides by $brandName: CCTV cameras, DVR, NVR, laptops, printers, networking and computer parts – prices, specifications and tips.", $canon, '', $q !== '' ? 'noindex, follow' : '');
+    $bhead = seo_localbusiness_jsonld() . seo_breadcrumbs([[$c['app'], base_url('') . '/'], ['Blog']])
+           . seo_jsonld(['@context' => 'https://schema.org', '@type' => 'ItemList', 'name' => 'Buying guides', 'itemListElement' => array_values(array_map(fn($gs, $i) => ['@type' => 'ListItem', 'position' => $i + 1, 'url' => guide_url($gs)], array_keys(guides()), array_keys(array_keys(guides()))))]);
+    store_head('Buying Guides & Blog | ' . $brandName, "Buying guides for CCTV cameras, DVR and NVR, hard disks, UPS, SSDs, toner and networking: how to choose, with prices and tips from a Dwarka shop.", $canon, $bhead, $q !== '' ? 'noindex, follow' : '');
     store_header('back', 'Blog');
     store_nav(store_groups(store_items())); ?>
 <main class="sec" style="max-width:980px">
@@ -80,7 +84,7 @@ if (!$id) {
     <a class="panel bcard" href="<?= e(guide_url($gs)) ?>"><span class="ti"><?= store_icon('search') ?></span><span><small>Guide</small><b><?= e($gg['h1']) ?></b></span></a>
   <?php endforeach; ?>
   </div>
-  <h2 style="font-size:18px;margin:14px 0 8px">Product guides</h2>
+  <?php if ($all): ?><h2 style="font-size:18px;margin:14px 0 8px">Product guides</h2><?php endif; ?>
   <?php endif; ?>
   <div class="blist">
   <?php foreach ($show as $x): ?>
@@ -88,7 +92,7 @@ if (!$id) {
       <span><small><?= e($x['cat_name'] ?: store_group($x)) ?></small><b><?= e(blog_short($x['name'])) ?>: Price, Specs &amp; Buying Guide</b></span></a>
   <?php endforeach; ?>
   </div>
-  <?php if (!$show): ?><div class="panel empty"><h3>No guide found</h3><a class="btn ghost" href="<?= e(blog_index_url()) ?>">All guides</a></div><?php endif; ?>
+  <?php if (!$show && ($q !== '' || $blogIdx)): ?><div class="panel empty"><h3>No guide found</h3><a class="btn ghost" href="<?= e(blog_index_url()) ?>">All guides</a></div><?php endif; ?>
   <?php if ($pages > 1): ?><nav class="chips" style="justify-content:center;margin-top:16px" aria-label="Pages">
     <?php if ($page > 1): ?><a class="chip" rel="prev" href="<?= e(blog_index_url() . '?' . http_build_query(array_filter(['q' => $q, 'page' => $page - 1]))) ?>">‹ Previous</a><?php endif; ?>
     <span class="chip on"><?= $page ?> / <?= $pages ?></span>
@@ -107,6 +111,8 @@ if (!$it) {
     echo '<main class="sec" style="max-width:520px"><div class="panel empty">' . store_icon('search') . '<h3>This guide is not available</h3><a class="btn" href="' . e(blog_index_url()) . '">All guides</a></div></main>';
     store_footer(); store_end('home'); exit;
 }
+// automatic per-product guides switched off (the default): the product page is the one page for that product
+if (!$blogIdx && $_SERVER['REQUEST_METHOD'] === 'GET') { header('Location: ' . seo_product_url($it), true, 301); exit; }
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && preg_match('#/blog/\d+#', (string)($_SERVER['REQUEST_URI'] ?? ''))
     && rawurldecode((string)parse_url((string)$_SERVER['REQUEST_URI'], PHP_URL_PATH)) !== (string)parse_url(blog_url($it), PHP_URL_PATH)) {
     header('Location: ' . blog_url($it), true, 301); exit;
@@ -126,7 +132,6 @@ $head = seo_jsonld($ld) . seo_faq_jsonld($p['faq']) . seo_breadcrumbs([[$c['app'
 // turns them on (Settings -> Online Store); a twin product (same name, other id) always points at the first one
 $twin = 0; foreach ($all as $x) if ((int)$x['id'] < $id && blog_short($x['name']) === blog_short($it['name'])) { $twin = (int)$x['id']; break; }
 $canonUrl = $url; if ($twin) foreach ($all as $x) if ((int)$x['id'] === $twin) { $canonUrl = blog_url($x); break; }
-$blogIdx = setting('store_blog_index', '0') === '1';
 store_head($p['title'], $p['desc'], $blogIdx ? $canonUrl : $url, $head, $blogIdx ? '' : 'noindex, follow');   // never noindex together with a canonical to another page
 store_header('back', 'Buying guide');
 store_nav(store_groups(store_items()), store_group($it));
