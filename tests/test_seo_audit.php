@@ -21,7 +21,7 @@ t_group('SEO audit: one return rule, no Rs 0 in Google, services as services');
 $ps = file_get_contents(__DIR__ . '/../product.php');
 t_ok('product markup takes the return days from Settings, not a fixed 2', strpos($ps, "'merchantReturnDays' => \$rd") !== false && strpos($ps, "'merchantReturnDays' => 2") === false);
 t_ok('a non-returnable kind says MerchantReturnNotPermitted', strpos($ps, 'MerchantReturnNotPermitted') !== false && store_no_return(['name' => '88A Black Toner Cartridge', 'cat_name' => '']) && !store_no_return(['name' => 'CP PLUS Camera', 'cat_name' => 'HD Camera']));
-t_ok('a Rs 0 product has no offer and stays out of the index', strpos($ps, "if (\$priced) {") !== false && strpos($ps, "\$priced ? '' : 'noindex, follow'") !== false);
+t_ok('a Rs 0 product has no offer and stays out of the index', strpos($ps, "if (\$priced) {") !== false && strpos($ps, "\$priced && !\$isSvc ? '' : 'noindex, follow'") !== false);
 t_eq('labour charges and repairs are services', [store_is_service(['name' => 'Camera Fiting charge', 'cat_name' => 'Installation & AMC']), store_is_service(['name' => 'Service Charge', 'cat_name' => 'Repair & Service']), store_is_service(['name' => 'CP PLUS 2MP Camera', 'cat_name' => 'HD Camera'])], [true, true, false]);
 t_ok('Terms say the same return days as the policy page', strpos(file_get_contents(__DIR__ . '/../terms.php'), 'store_return_days()') !== false);
 
@@ -35,3 +35,15 @@ $sm = file_get_contents(__DIR__ . '/../sitemap.php');
 t_ok('sitemaps carry no priority / changefreq and no "today" lastmod', strpos($sm, "<priority>' .") === false && strpos($sm, '</priority>') === false && strpos($sm, "date('Y-m-d') . '</lastmod>") === false);
 t_ok('automatic buying guides stay out of the index unless the owner turns them on', strpos(file_get_contents(__DIR__ . '/../blog.php'), "\$blogIdx ? '' : 'noindex, follow'") !== false);
 t_ok('the DVR tip no longer says 1TB is 2-3 weeks', strpos(file_get_contents(__DIR__ . '/../includes/blog.php'), '2-3 weeks') === false);
+
+t_group('SEO audit run 2: brand, part number, returns, accessories');
+t_eq('no maker known = no brand (never the shop); a maker in the name is found', [store_brand(['name' => 'Mouse Pad Plain', 'brand' => '']), store_brand(['name' => 'LAPCARE UPS Battery 12V 7Ah', 'brand' => '']), store_brand(['name' => 'X', 'brand' => 'Dahua'])], ['', 'LAPCARE', 'Dahua']);
+t_eq('part numbers only from the Model field, never a series or chip name', array_map(fn($m) => store_mpn(['model' => $m]), ['3200U', 'L470', 'B1', 'RTL8192EU', 'UTP INDORE', 'CP-UVR-0401E1V-I', '4ZB79A']), ['', '', '', '', '', 'CP-UVR-0401E1V-I', '4ZB79A']);
+t_eq('an ink-tank printer can be returned; ink, toner and cut cable cannot', array_map(fn($n) => store_no_return(['name' => $n, 'cat_name' => '']), ['Canon PIXMA G2012 All-in-One Ink Tank Printer', 'Canon GI-790 Black Ink Bottle', '88A Toner Cartridge', 'Voltaic Copper Cable (MTR)', 'HDMI Cable 1.5M']), [false, true, true, true, false]);
+t_ok('product markup never falls back to the shop name as brand', strpos($ps, "?: \$c['app']];") === false && strpos($ps, 'store_brand($it)') !== false);
+t_ok('labour charges are noindexed and show no courier or return text', strpos($ps, "if (\$isSvc): ?>    <details") !== false);
+$bs = file_get_contents(__DIR__ . '/../blog.php');
+t_ok('automatic per-product guides go to the product page (301) while they are switched off', strpos($bs, "if (!\$blogIdx && \$_SERVER['REQUEST_METHOD'] === 'GET') { header('Location: ' . seo_product_url(\$it), true, 301); exit; }") !== false);
+$su = file_get_contents(__DIR__ . '/../includes/store_ui.php');
+t_ok('a filtered category view has noindex and no canonical', strpos($su, "store_head(\$title, \$desc, \$f !== '' ? '' : \$canonical") !== false);
+t_ok('service titles fit in 60 characters', max(array_map(fn($s) => mb_strlen($s['title']), seo_services())) <= 60);

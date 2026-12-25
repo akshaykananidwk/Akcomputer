@@ -45,10 +45,10 @@ t_ok('10-digit mobile, name, address for delivery, 6-digit pincode, max 999 each
 
 t_group('Launch: search results people click (title + description)');
 [$t, $d] = seo_product_snippet(['name' => 'CP PLUS 2.4MP Full HD IR Bullet CCTV Camera with Built-in Mic (3.6mm Lens, 30m IR, IP66) (CP-URC-TC24PL3C-V3)', 'warranty_months' => 24], 1450, true);
-t_ok('title fits Google (≤ 68) with the short name, whole-rupee price and the shop', mb_strlen($t) <= 68 && strpos($t, '₹1,450') !== false && strpos($t, setting('app_name', 'AK Computer')) !== false && strpos($t, '(') === false, $t);
-t_ok('description fits (≤ 158) and says model, price, in stock, warranty', mb_strlen($d) <= 158 && strpos($d, 'CP-URC-TC24PL3C-V3') !== false && strpos($d, 'In stock today') !== false && strpos($d, '24 months warranty') !== false, $d);
+t_ok('title fits Google (≤ 60) with the short name and whole-rupee price; the shop only when it fits', mb_strlen($t) <= 60 && strpos($t, '₹1,450') !== false && strpos($t, '(') === false, $t);
+t_ok('description fits (≤ 158) and says model, price, in stock, warranty', mb_strlen($d) <= 158 && strpos($d, 'CP-URC-TC24PL3C-V3') !== false && strpos($d, 'in stock in') !== false && strpos($d, 'CP PLUS') === 0 && strpos($d, '24 months warranty') !== false, $d);
 [$t2] = seo_product_snippet(['name' => 'Securus 3MP IP Bullet Camera (SS-X)'], 3144.7, false, 'price');
-t_ok('price page title: "… Price in <town>: ₹3,145 (Mon YYYY)"', strpos($t2, 'Price in') !== false && strpos($t2, '₹3,145 (' . date('M Y') . ')') !== false, $t2);
+t_ok('price page title: "… Price in <town>: ₹3,145", within 60', strpos($t2, 'Price in') !== false && strpos($t2, '₹3,145') !== false && mb_strlen($t2) <= 60, $t2);
 t_ok('the Migrate button on Settings opens a page that exists in the open root (install/ is closed to the browser on the live server)', strpos(file_get_contents(__DIR__ . '/../settings.php'), 'href="migrate.php"') !== false && strpos((string)@file_get_contents(__DIR__ . '/../migrate.php'), "require __DIR__ . '/install/migrate.php';") !== false);
 
 t_group('Search: old category addresses, main-category pages, photos in the sitemap, Google feed, towns served');

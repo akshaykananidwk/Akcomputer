@@ -120,7 +120,7 @@ if (trim((string)$it['description']) === '') $desc = strtok(ic_description($it),
 // structured data: real values only - price, stock, brand, model, SKU; ratings only from approved reviews
 $isSvc = store_is_service($it);
 $priced = $dp > 0;
-$mpn = trim((string)$it['model']) ?: (preg_match('/\(([A-Z0-9][A-Z0-9.\/-]{3,30})\)\s*$/', (string)$it['name'], $mm) ? $mm[1] : '');
+$mpn = store_mpn($it); $brandName = store_brand($it);
 if ($isSvc) {
     // a labour charge / repair / installation: a Service from the shop, never a physical product with returns and shipping
     $ld = ['@context' => 'https://schema.org', '@type' => 'Service', '@id' => $purl . '#service', 'name' => $it['name'], 'description' => mb_substr($desc, 0, 400),
@@ -130,7 +130,7 @@ if ($isSvc) {
     $ld = ['@context' => 'https://schema.org', '@type' => 'Product', '@id' => $purl . '#product', 'name' => $it['name'], 'description' => mb_substr($desc, 0, 400),
            'image' => $it['photo'] ? [base_url($it['photo'])] : [], 'sku' => (string)($it['barcode'] ?: 'AKC-' . $it['id']), 'url' => $purl];
     if ($it['cat_name']) $ld['category'] = $it['cat_name'];
-    $ld['brand'] = ['@type' => 'Brand', 'name' => trim((string)$it['brand']) ?: $c['app']];
+    if ($brandName !== '') $ld['brand'] = ['@type' => 'Brand', 'name' => $brandName];   // the real maker, or nothing - never the shop
     if ($mpn !== '') $ld['mpn'] = $mpn;
     if (preg_match('/^\d{8,14}$/', (string)$it['barcode'])) $ld['gtin'] = (string)$it['barcode'];
     if ($priced) {   // a product with no price (0) is "price on request": no offer at all, rather than a wrong Rs 0
@@ -164,13 +164,13 @@ if ($grp !== '' && $grp !== $it['cat_name']) $crumbs[] = [$grp, store_group_url(
 if ($it['cat_name']) $crumbs[] = [$it['cat_name'], seo_cat_url($it['cat_name'])];
 $crumbs[] = [$it['name']];
 $head = ($ld ? seo_jsonld($ld) : '') . seo_localbusiness_jsonld() . seo_breadcrumbs($crumbs) . ($it['photo'] ? '<meta property="og:image" content="' . e(base_url($it['photo'])) . '"><meta property="og:type" content="product">' : '');
-store_head($seoTitle, $metaDesc, $purl, $head, $priced ? '' : 'noindex, follow');   // a Rs 0 placeholder stays out of Google until it has a price
+store_head($seoTitle, $metaDesc, $purl, $head, $priced && !$isSvc ? '' : 'noindex, follow');   // labour charges have their own /s/ service pages   // a Rs 0 placeholder stays out of Google until it has a price
 store_header('back', $it['cat_name'] ?: 'Product');
 store_nav(store_groups(store_items()), $grp);
 $waMsg = "Hello! I would like this product:\n" . $label . ($it['model'] ? ' (' . $it['model'] . ')' : '') . "\nPrice: ₹" . money($dp) . "\n" . $purl;
 // the owner's pasted Specifications first, then what the name tells us
 $factRows = array_values(array_filter(ic_spec_rows($it), fn($f) => !in_array($f[0], ['Brand', 'Model', 'Warranty'], true)));
-$specRows = array_filter([['Brand', $it['brand']], ['Model', $it['model']], ['SKU', $it['barcode']], ['Category', $it['cat_name']], ['Variant', $it['variant'] ?? ''],
+$specRows = array_filter([['Brand', $brandName], ['Model', $it['model']], ['SKU', $it['barcode']], ['Category', $it['cat_name']], ['Variant', $it['variant'] ?? ''],
     ['Warranty', (int)$it['warranty_months'] > 0 ? (int)$it['warranty_months'] . ' months' : ''], ['Unit', $isSvc ? '' : $it['unit']], ['Condition', $isSvc ? '' : ['NewCondition' => 'New', 'UsedCondition' => 'Used / old stock', 'RefurbishedCondition' => 'Refurbished'][$cond]]],
     fn($r) => trim((string)$r[1]) !== '');
 $specRows = array_merge(array_slice($specRows, 0, 2), $factRows, array_slice($specRows, 2));
@@ -225,13 +225,16 @@ $kwShow = array_slice(array_filter(array_map('trim', explode(',', (string)($it['
     <?php // the shop's own description, or one written from the product's name (Items -> Product Descriptions & SEO saves it)
       $about = trim((string)$it['description']) !== '' ? (string)$it['description'] : ic_description($it); ?>
     <div class="panel ic"><h2 style="font-size:16px;margin-bottom:6px">About this product</h2><?= ic_render($about) ?>
-      <?php if (!$isSvc): require_once __DIR__ . '/includes/blog.php'; ?><p><a class="more" style="color:var(--brand);font-weight:700" href="<?= e(blog_url($it)) ?>">Read the full buying guide →</a></p><?php endif; ?></div>
+      <?php if (!$isSvc && setting('store_blog_index', '0') === '1'): require_once __DIR__ . '/includes/blog.php'; ?><p><a class="more" style="color:var(--brand);font-weight:700" href="<?= e(blog_url($it)) ?>">Read the full buying guide →</a></p><?php endif; ?></div>
     <div class="panel"><h2 style="font-size:16px;margin-bottom:4px">Specifications</h2>
       <table class="spec"><tbody><?php foreach ($specRows as [$k, $v]): ?><tr><th scope="row"><?= e($k) ?></th><td><?= e($v) ?></td></tr><?php endforeach; ?></tbody></table></div>
     <?php if ($kwShow): ?><div class="panel"><h2 style="font-size:16px;margin-bottom:8px">Related searches</h2>
       <div class="chips" style="flex-wrap:wrap"><?php foreach ($kwShow as $k): ?><a class="chip" href="<?= e(base_url('catalog.php?view=all&q=' . rawurlencode($k))) ?>"><?= e($k) ?></a><?php endforeach; ?></div></div><?php endif; ?>
-    <details class="panel faq" style="padding:0 16px"><summary>Delivery, returns &amp; warranty</summary>
+<?php if ($isSvc): ?>    <details class="panel faq" style="padding:0 16px"><summary>How this service works</summary>
+      <p>Done by our own technicians in <?= e($city) ?> and nearby. Send the details on WhatsApp or call first; we confirm the work and the charge before we start.</p></details>
+<?php else: ?>    <details class="panel faq" style="padding:0 16px"><summary>Delivery, returns &amp; warranty</summary>
       <p><?= e(store_delivery_line($city)) ?> Every order is confirmed on WhatsApp or a call first.<?= (int)$it['warranty_months'] > 0 ? ' Warranty: ' . (int)$it['warranty_months'] . ' months as per the company.' : '' ?><?= store_no_return($it) ? ' This kind of product (software, licence, ink, toner or cable cut to length) cannot be returned once sold — see <a href="' . e(base_url('shipping_policy.php')) . '">Shipping &amp; Returns</a>.' : (store_return_days() > 0 ? ' Returns are accepted within ' . store_return_days() . ' days of delivery if the product is damaged, defective or not as billed — see <a href="' . e(base_url('shipping_policy.php')) . '">Shipping &amp; Returns</a>.' : ' For a return or a warranty claim, bring the product with its bill.') ?></p></details>
+<?php endif; ?>
   </div>
 </div>
 

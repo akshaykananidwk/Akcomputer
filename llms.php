@@ -23,13 +23,14 @@ if (store_hours_text() !== '') $L[] = '- Opening hours: ' . store_hours_text();
 if ($ph !== '' || $wa) $L[] = '- Phone: ' . ($ph !== '' ? $ph : '+' . $wa) . ($wa ? ' (WhatsApp +' . $wa . ')' : '');
 if (!empty($co['email'])) $L[] = '- Email: ' . $co['email'];
 if (seo_areas()) $L[] = '- Areas served: ' . implode(', ', array_merge([shop_city()], seo_areas()));
-$L[] = '- Returns: ' . (store_return_days() > 0 ? 'within ' . store_return_days() . ' days of delivery if damaged, defective or not as billed' : 'faulty products reported within 48 hours');
+$L[] = '- Returns: ' . (store_return_days() > 0 ? 'within ' . store_return_days() . ' days of delivery if damaged, defective or not as billed' : 'faulty products reported within 48 hours')
+     . '; not returnable: software and licence keys, ink, toner and cartridges, cable cut to length, specially ordered items (see the Shipping and returns page)';
 $L[] = '- Delivery: ' . store_delivery_line();
 $L[] = '';
 $L[] = '## Catalogue';
 $L[] = '';
 $L[] = '- [All products and prices](' . base_url('catalog.php?view=all') . ')';
-foreach (store_groups(store_items()) as $g) if (seo_slug($g['name']) !== '') $L[] = '- [' . $g['name'] . '](' . seo_cat_url($g['name']) . ')';
+foreach (store_groups(store_items()) as $g) if (seo_slug($g['name']) !== '' && array_filter(store_items(), fn($i) => store_group($i) === $g['name'] && (float)$i['selling_price'] > 0 && !store_is_service($i))) $L[] = '- [' . str_replace(' | ', ' & ', $g['name']) . '](' . seo_cat_url($g['name']) . ')';
 $L[] = '';
 $L[] = '## Services';
 $L[] = '';

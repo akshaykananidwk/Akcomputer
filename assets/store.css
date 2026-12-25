@@ -631,5 +631,27 @@ details.panel > summary::-webkit-details-marker { display: none; }
 @media (min-width: 960px) and (max-width: 1180px) { .hdr-in .hbtn .lbl { display: none; } }
 @media (min-width: 1280px) { .dnav .wrap { padding-left: 24px; padding-right: 24px; } }
 /* SEO audit: a smaller cookie card on phones so the price and Add to Cart stay visible; images in view only shimmer */
-@media (max-width: 600px) { .cookie { padding: 10px 12px; gap: 6px; font-size: 12.5px; line-height: 1.4; } .cookie .btn { height: 34px; padding: 0 14px; } }
-.pc .im img, .pl .im img { animation-iteration-count: 3; }
+/* SEO audit (run 2): the cookie notice is a thin strip docked on top of the bottom menu, so price and Add to Cart stay visible;
+   on a computer it sits bottom-left, clear of the WhatsApp button */
+@media (max-width: 959px) {
+  .cookie { left: 0; right: 0; bottom: calc(60px + env(safe-area-inset-bottom)); border-radius: 0; border-width: 1px 0 0; box-shadow: 0 -4px 14px rgba(8,12,24,.10);
+            padding: 6px 10px; display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 1.35; }
+  .cookie p { flex: 1; margin: 0; } .cookie div { flex: none; gap: 6px; } .cookie .btn { height: 32px; padding: 0 12px; font-size: 13px; }
+}
+@media (min-width: 960px) { .cookie { right: auto; left: 20px; max-width: 380px; padding: 12px; } }
+/* product page on a phone: a shorter picture so the price and the buy buttons fit on the first screen */
+@media (max-width: 599px) { .pd .gal .main { aspect-ratio: auto; height: min(68vw, 260px); } .pd .gal .main > * { padding: 12px; } }
+/* out of stock: the button says it is an order, not a cart item from the shelf */
+.addc.oos, .btn-add.oos { background: var(--card); color: var(--brand); box-shadow: inset 0 0 0 1.5px var(--brand); }
+.addc.oos:hover, .btn-add.oos:hover { background: color-mix(in srgb, var(--brand) 8%, var(--card)); }
+/* image placeholder: a plain tint instead of an animated shimmer (less work for the phone) */
+.pc .im img, .pl .im img { animation: none; background: #f3f4f7; }
+/* footer links and small labels: easier to tap and read */
+.ft-store a { min-height: 28px; padding: 5px 0; }
+input, select, textarea { font-size: 16px; }
+/* below-the-fold sections are drawn only when they come near the screen */
+main > .sec:nth-of-type(n+4) { content-visibility: auto; contain-intrinsic-size: auto 600px; }
+.visitbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }
+.visitbar .btn { height: 44px; padding: 0 16px; } .visitbar .ico { width: 18px; height: 18px; }
+/* desktop menu: on screens narrower than the full menu, links get tighter so Services stays on screen */
+@media (min-width: 960px) and (max-width: 1500px) { .dnav a { padding: 8px 8px; font-size: 13px; } .dnav a.bybrand { margin-right: 4px; } }
