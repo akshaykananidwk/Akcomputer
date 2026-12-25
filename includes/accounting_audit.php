@@ -229,6 +229,10 @@ function acct_checks($from, $to) {
          'The ledger balance and the sum of each bill\'s unpaid amount differ by this in total. Normal when there are advances, opening balances not linked to bills, returns or contras - it is not a calculation error by itself.');
     $paidGap = (int)val("SELECT COUNT(*) FROM sales s WHERE s.is_cancelled = 0 AND s.paid > s.total + 0.01");
     $add('party', $paidGap === 0, 'Bills marked paid more than their total', $paidGap, $paidGap ? 'Paid exceeds the bill total on these bills.' : 'None.', 'entry');
+    $stray = all("SELECT DISTINCT s.id, s.invoice_no FROM sales s JOIN payments p ON p.ref_type = 'sale' AND p.ref_id = s.id AND p.direction = 'in'
+                  WHERE s.is_cancelled = 0 AND s.party_id IS NOT NULL AND NOT (p.party_id <=> s.party_id) ORDER BY s.id LIMIT 200");
+    $add('party', !$stray, 'Bills whose payment is in another party\'s ledger', count($stray),
+         $stray ? 'The bill was changed to a new party after it was paid, so the new party shows it as still owed. Open each bill - a button there moves its payment, one bill at a time: ' . implode(', ', array_column($stray, 'invoice_no')) : 'None.', 'entry');
 
     // --- 9. Journals and duplicates
     $unbal = all('SELECT je.id, je.ref_no, SUM(jl.debit) d, SUM(jl.credit) c FROM journal_entries je JOIN journal_lines jl ON jl.entry_id = je.id GROUP BY je.id HAVING ABS(d - c) > 0.01');

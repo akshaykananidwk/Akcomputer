@@ -305,7 +305,7 @@ function invoice_image_jpg($sale, $items) {
     $btX = $margin + 84;
     $monitorX = $W - $margin - 96;
     bi_txt($ops, $btX, $cardY1 + 28, 11, 'BILL TO', true, $purpleDark);
-    $custName = $sale['customer_name'] ?: $sale['party_name'] ?: 'Walk-in Customer';
+    $custName = bill_name($sale);
     bi_txt($ops, $btX, $cardY1 + 52, 19, bi_fit($custName, $monitorX - $btX - 16, 19, true), true, $black);
     if (!empty($sale['customer_mobile'])) bi_txt($ops, $btX, $cardY1 + 74, 12, $sale['customer_mobile'], false, $gray);
     bi_icon_monitor($ops, $monitorX, $cardY1 + 16, 66, [206, 217, 250], $white);
@@ -459,7 +459,7 @@ function invoice_image_jpg($sale, $items) {
     $y += $barH + 16;
 
     // ---- computer-generated note pill ----
-    $note = 'This is a computer generated invoice.';
+    $note = 'This is a computer generated invoice.' . bill_foot_note($sale);
     $nw = bi_text_w($note, 11, false) + 28;
     bi_rrect($ops, ($W - $nw) / 2, $y, ($W + $nw) / 2, $y + 24, 12, $lightGray);
     bi_txt_center($ops, $W / 2, $y + 16, 11, $note, false, $gray);

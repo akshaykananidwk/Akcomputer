@@ -9,6 +9,7 @@ require_perm('report_schedules.view');
 $u = current_user();
 
 $reportChoices = [
+    'day_full' => '🌙 Full Day Report (sale, money, purchase, expenses, dues)',
     'daily' => 'Daily Sales Summary',
     'business' => 'Business Report (P&L)',
     'branch_staff' => 'Branch / Staff Comparison',
@@ -24,12 +25,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'save') {
         flash('Name, report type and mobile number are required.', 'error');
         redirect('report_schedules.php?action=new');
     }
-    q('INSERT INTO report_schedules (name, report_key, location_id, frequency, day_of_week, day_of_month, recipient_mobile, created_by)
-       VALUES (?,?,?,?,?,?,?,?)',
+    $hour = post('send_hour') === '' ? null : max(0, min(23, (int)post('send_hour')));
+    q('INSERT INTO report_schedules (name, report_key, location_id, frequency, day_of_week, day_of_month, recipient_mobile, created_by, send_hour)
+       VALUES (?,?,?,?,?,?,?,?,?)',
       [$name, $reportKey, (int)post('location_id') ?: null, post('frequency', 'daily'),
        post('frequency') === 'weekly' ? (int)post('day_of_week') : null,
        post('frequency') === 'monthly' ? (int)post('day_of_month') : null,
-       $mobile, $u['id']]);
+       $mobile, $u['id'], $hour]);
     log_activity('report_schedule_add', $name);
     flash('Schedule "' . $name . '" created.');
     redirect('report_schedules.php');
@@ -67,7 +69,7 @@ if (get('action') === 'new') {
     ?>
     <div class="card">
       <h2>⏱️ New scheduled report</h2>
-      <p class="muted mb">Sends a short WhatsApp text summary automatically. Runs off the site's daily cron job (Settings &gt; Backup &amp; Updates has the "Test Run" trigger for that) - so it fires once the hosting cron actually calls <code>cron.php</code> for the day, not at an exact clock time.</p>
+      <p class="muted mb">Sends a short WhatsApp text summary automatically. Runs off the site's daily cron job (Settings &gt; Backup &amp; Updates has the "Test Run" trigger for that) - so it goes out within about 15 minutes after the hour picked in Send at.</p>
       <form method="post">
         <?= csrf_field() ?>
         <input type="hidden" name="do" value="save">
@@ -90,6 +92,10 @@ if (get('action') === 'new') {
               <?php foreach (['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $i => $d): ?><option value="<?= $i ?>"><?= $d ?></option><?php endforeach; ?>
             </select></div>
           <div id="rs_dom" style="display:none"><label>Day of month</label><input type="number" name="day_of_month" min="1" max="28" value="1"></div>
+          <div><label>Send at</label>
+            <select name="send_hour"><option value="">Any time of the day</option>
+              <?php for ($h = 6; $h <= 23; $h++): ?><option value="<?= $h ?>" <?= $h === 22 ? 'selected' : '' ?>><?= date('g A', mktime($h, 0)) ?></option><?php endfor; ?>
+            </select></div>
         </div>
         <div class="form-row cols-2">
           <div><label>Location (optional, for branch-specific reports)</label>
@@ -132,7 +138,7 @@ include __DIR__ . '/includes/header.php';
     <tr>
       <td><strong><?= e($s['name']) ?></strong></td>
       <td><?= e($reportChoices[$s['report_key']] ?? $s['report_key']) ?></td>
-      <td><?= ucfirst($s['frequency']) ?><?= $s['frequency'] === 'weekly' ? ' (' . ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][(int)$s['day_of_week']] . ')' : '' ?><?= $s['frequency'] === 'monthly' ? ' (day ' . (int)$s['day_of_month'] . ')' : '' ?></td>
+      <td><?= ucfirst($s['frequency']) ?><?= isset($s['send_hour']) ? ' · ' . date('g A', mktime((int)$s['send_hour'], 0)) : '' ?><?= $s['frequency'] === 'weekly' ? ' (' . ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][(int)$s['day_of_week']] . ')' : '' ?><?= $s['frequency'] === 'monthly' ? ' (day ' . (int)$s['day_of_month'] . ')' : '' ?></td>
       <td><?= e($s['recipient_mobile']) ?></td>
       <td><?= e($s['loc_name'] ?: 'All') ?></td>
       <td><?= $s['last_run_at'] ? dmyt($s['last_run_at']) : 'Never' ?></td>

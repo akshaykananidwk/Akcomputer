@@ -11,14 +11,26 @@ const CP_SEP = ' > ';
 /** [regex on lower-case "name brand model", 'Main > Sub'] - first match wins,
  *  so the specific rules sit above the general ones. */
 function category_plan_rules() {
-    $cam = '(camera|\bcam\b|\bdome\b|\bbullet\b|eyeball)';
+    $cam = '(camera|\bcam\b|\bdome\b|\bbullet\b(?! series)|eyeball)';   // "UBON Bullet Series" earphones are no camera
     return [
         // --- things whose names also contain a "bigger" word: settle them first
+        ['/motherboard|mother board/', 'Desktop > Motherboard'],   // "... M.2 NVMe SSD Support", "... HDMI, VGA"
+        ['/hologram/', 'Mobility > Utility'],
+        ['/(cctv|camera).*(power supply|smps)|(power supply|smps).*cctv/', 'Security > Power Supply | Adapter'],
+        ['/waterproof cap|rj ?45.*\bcap\b/', 'Security > CCTV Accessories'],
+        ['/power ?bank cable|\bpb cable/', 'Mobility > Data Cable'],   // a cable, not a power bank
+        ['/mobile holder|mobile stand|car stand|bike stand|back cover|mobile cover|phone cover|\bcharms?\b|cable protector/', 'Mobility > Utility'],   // "... Cap for Outdoor IP Camera Cable" is no camera
+        ['/\btoner\b|\bcartridge\b/', 'Printers & Scanners > Toner | DMP Cartridge'],   // "... Toner Cartridge for HP Printers" is no printer
+        ['/printer.*cable|a to b cable|usb to printer/', 'Cables > Printer Cables'],
+        ['/(usb|kvm).*switch|switch selector|kvm/', 'Peripherals > Extender | Switcher | Splitter'],
+        ['/(mobile|wall|fast) charger|charger with|charging adapter|charger adapter/', 'Mobility > Chargers'],
+        ['/^(?!.*(hub|power cable|power cord)).*(data (&|and) charging cable|charging cable|data cable)/', 'Mobility > Data Cable'],   // "UBON Bullet Series ... cable" is no camera
         ['/video door|door ?bell|\bvdp\b/', 'Security > Video Door Phones (VDP)'],
         ['/web ?cam|web camera|usb.*camera.*plug/', 'Peripherals > Webcam'],
         ['/junction box|mounting rack|rack cabinet|\bdvr rack|\brack\b/', 'Security > Rack & Accessories'],
-        ['/keyboard.*mouse|mouse.*keyboard|\bcombo\b/', 'Peripherals > Keyboard | Combo'],
-        ['/\bmouse\b/', 'Peripherals > Mouse | Mousepad'],
+        ['/^(?!.*convert).*(keyboard.*mouse|mouse.*keyboard|\bcombo\b)/', 'Peripherals > Keyboard | Combo'],
+        ['/^(?!.*convert).*\bmouse\b/', 'Peripherals > Mouse | Mousepad'],
+        ['/^(?!.*convert).*(?<!laptop )keyboard(?!.*laptop)/', 'Peripherals > Keyboard | Combo'],   // "... 1.2m Cable" stays a keyboard
         ['/laptop.*(adapter|adaptor|charger)|(adapter|adaptor|charger).*laptop/', 'Laptop > Laptop Adaptor'],
         ['/laptop.*keyboard|keyboard.*laptop/', 'Laptop > Laptop Keyboard'],
         ['/laptop.*(cooling|cooler)|cooling (pad|stand)/', 'Laptop > Laptop Cooling Pad'],
@@ -30,7 +42,7 @@ function category_plan_rules() {
         ['/nfc|smart card|biometric|fingerprint|attendance/', 'Security > Biometrics'],
 
         // --- CCTV
-        ['/surveillance|skyhawk|\bpurple\b|cctv.*(hdd|hard)/', 'Storage > Surveillance Hard Disk'],
+        ['/surveillance|skyhawk|\bpurple\b|cctv.*(hdd|hard)/', 'Security > Surveillance Hard Disk'],
         ['/monitor(?!.*cable)|\bled display\b/', 'Display > LED | Monitor'],
         ['/(ink tank|multifunction|laser|receipt|thermal).*printer|printer \((?!.*cable)|all-in-one.*printer/', 'Printers & Scanners > Printer | Scanner'],
         ['/\bnvr\b|network video recorder/', 'Security > IP NVR'],
@@ -38,8 +50,8 @@ function category_plan_rules() {
         ["/$cam.*(\\b4g\\b|wi-?fi|\\bpt\\b|ptz|pan ?(&|and) ?tilt|solar|robot)|(\\b4g\\b|wi-?fi|ptz|solar).*$cam/", 'Security > PTZ | PT | 4G | WIFI Camera'],
         ["/$cam.*(\\bip\\b|network|\\bipc|\\bpoe\\b|ss-nc|-unc-|\\bnc\\d)|(\\bip\\b|network).*$cam/", 'Security > IP Camera'],
         ["/$cam/", 'Security > HD Camera'],
-        ['/3\s*\+\s*1|cctv.*cable|copper cable/', 'Cables > 3+1 CCTV Cables'],
-        ['/\bbnc\b|dc pin|waterproof cap|cable (nail )?clip|cab(le|el) tie|tie closer|tag tie|cable nail/', 'Accessories CCTV & Networking'],
+        ['/3\s*\+\s*1|cctv.*cable|copper cable/', 'Security > 3+1 CCTV Cables'],
+        ['/\bbnc\b|dc pin|waterproof cap|cable (nail )?clip|cab(le|el) tie|tie closer|tag tie|cable nail/', 'Security > CCTV Accessories'],
 
         // --- networking
         ['/router|access point|range extender|\beap\d|oc200|controller|\bcpe\d/', 'Networking > Router | Access Point | Range Extender'],
@@ -64,7 +76,7 @@ function category_plan_rules() {
         ['/power ?bank/', 'Mobility > Power Bank'],
         ['/smart ?watch|\bwatch\b(?!.*battery)/', 'Mobility > Smart Watch'],
         ['/neckband/', 'Mobility > Neckband'],
-        ['/earbuds|airdopes|\btws\b/', 'Mobility > Earbuds TWS'],
+        ['/^(?!.*speaker).*(earbuds|airdopes|\btws\b)/', 'Mobility > Earbuds TWS'],
         ['/headphone|headset/', 'Mobility > Headphone'],
         ['/earphone|in-ear/', 'Mobility > Earphones'],
         ['/speaker|soundbar|sound bar/', 'Peripherals > Speaker'],
@@ -133,9 +145,10 @@ function category_plan_by_old() {
         'WiFi Camera' => 'Security > PTZ | PT | 4G | WIFI Camera', '4G Sim Camera' => 'Security > PTZ | PT | 4G | WIFI Camera',
         'DVR' => 'Security > HD DVR', 'NVR' => 'Security > IP NVR', 'Video Door Phone' => 'Security > Video Door Phones (VDP)',
         'Biometric & Access Control' => 'Security > Biometrics', 'Rack & Junction Box' => 'Security > Rack & Accessories',
-        'SMPS & Power Supply' => 'Security > Power Supply | Adapter', 'CCTV Cable' => 'Cables > 3+1 CCTV Cables',
-        'BNC & Connector' => 'Accessories CCTV & Networking', 'CCTV Accessories' => 'Accessories CCTV & Networking',
-        'Patch Cord & Accessories' => 'Accessories CCTV & Networking',
+        'SMPS & Power Supply' => 'Security > Power Supply | Adapter', 'CCTV Cable' => 'Security > 3+1 CCTV Cables',
+        'BNC & Connector' => 'Security > CCTV Accessories', 'CCTV Accessories' => 'Security > CCTV Accessories',
+        'Accessories CCTV & Networking' => 'Security > CCTV Accessories', 'Patch Cord & Accessories' => 'Security > CCTV Accessories',
+        'Surveillance Hard Disk' => 'Security > Surveillance Hard Disk', '3+1 CCTV Cables' => 'Security > 3+1 CCTV Cables',
         'Network Switch' => 'Networking > Desktop Switch', 'POE Switch' => 'Networking > POE Switch',
         'WiFi Router' => 'Networking > Router | Access Point | Range Extender', 'Fiber & ONU' => 'Networking > Fiber Accessories',
         'Network Cable (Cat6)' => 'Cables > LAN Cables (CAT6)', 'Power Strip & Extension' => 'Peripherals > Spike',
@@ -150,7 +163,18 @@ function category_plan_by_old() {
         'Ink & Refill' => 'Printers & Scanners > Ink Bottle', 'Laser Printer' => 'Printers & Scanners > Printer | Scanner',
         'Ink Tank Printer' => 'Printers & Scanners > Printer | Scanner', 'Antivirus & Software' => 'Software > Antivirus',
         'Cables & Adapters' => 'Connector & Converter > Converter',
+        // the rest of the old AI tree ("Security (CCTV)", "Computers", "Laptops" ...)
+        'Desktop & CPU' => 'Desktop > Desktop | CPU', 'Graphics Card' => 'Desktop > Graphics Card (GPU)', 'Laptop Battery' => 'Laptop > Laptop Accessories',
+        'Dot Matrix Printer' => 'Printers & Scanners > Printer | Scanner', 'Printer Accessories' => 'Printers & Scanners > Printer Accessories',
+        'Stabilizer' => 'Desktop > UPS | UPS Batteries', 'Other Accessories' => 'Peripherals > Other Accessories',
     ];
+}
+
+/** Old main categories -> the one main category that replaces each, so the
+ *  website never shows two of the same ("Security" and "Security (CCTV)"). */
+function category_plan_old_parents() {
+    return ['Security (CCTV)' => 'Security', 'CCTV' => 'Security', 'Computers' => 'Desktop', 'Laptops' => 'Laptop', 'Printers' => 'Printers & Scanners',
+            'Storage Devices' => 'Storage', 'Power & UPS' => 'Desktop', 'Accessories' => 'Peripherals', 'Software & Services' => 'Software'];
 }
 
 /** Where one product goes: 'Main > Sub', 'Main', or null (leave it alone). */
@@ -160,7 +184,21 @@ function category_plan_for(array $it) {
     foreach (category_plan_rules() as [$re, $path]) {
         if (preg_match($re . 'u', $txt)) return $path;
     }
-    return category_plan_by_old()[$it['cat_name'] ?? ''] ?? null;
+    $cat = (string)($it['cat_name'] ?? ''); $par = (string)($it['cat_parent'] ?? ''); $old = category_plan_old_parents();
+    if ($par === 'Security (CCTV)' && $cat === 'Hard Disk (HDD)') return 'Security > Surveillance Hard Disk';
+    if (isset(category_plan_by_old()[$cat])) return category_plan_by_old()[$cat];
+    // still under an old main category: the same sub-category, moved under the new main one
+    if (isset($old[$par])) return $old[$par] . CP_SEP . $cat;
+    if (isset($old[$cat])) return $old[$cat];
+    return null;
+}
+
+/** The whole tree the shop uses now: main => [subs] (also what the AI files new products into). */
+function category_plan_tree() {
+    $t = [];
+    $paths = array_merge(array_column(category_plan_rules(), 1), array_values(category_plan_by_old()));
+    foreach ($paths as $p) { $x = explode(CP_SEP, $p, 2); if (count($x) === 2) $t[$x[0]][$x[1]] = true; }
+    return array_map('array_keys', $t);
 }
 
 /** Every product with its current and planned place. */
@@ -223,7 +261,16 @@ function category_plan_apply() {
             $items[$r['id']] = $r['category_id'] === null ? null : (int)$r['category_id'];
             q('UPDATE items SET category_id = ? WHERE id = ?', [$ids[$r['plan']], $r['id']]);
         }
-        set_setting('category_plan_undo', json_encode(['at' => date('Y-m-d H:i:s'), 'items' => $items, 'moved' => $moved, 'made' => $made]));
+        // the old main categories (and their subs) left empty go, so no one files into them again; Undo brings them back
+        $gone = [];
+        $oldIds = array_map('intval', array_column(all('SELECT id FROM categories WHERE parent_id IS NULL AND name IN (' . implode(',', array_fill(0, count(category_plan_old_parents()), '?')) . ')', array_keys(category_plan_old_parents())), 'id'));
+        foreach ($oldIds as $pid) {
+            foreach (array_merge(all('SELECT id, name, parent_id FROM categories WHERE parent_id = ?', [$pid]), [row('SELECT id, name, parent_id FROM categories WHERE id = ?', [$pid])]) as $c) {
+                if (!$c || val('SELECT 1 FROM items WHERE category_id = ? LIMIT 1', [$c['id']]) || val('SELECT 1 FROM categories WHERE parent_id = ? LIMIT 1', [$c['id']])) continue;
+                q('DELETE FROM categories WHERE id = ?', [$c['id']]); $gone[] = $c;
+            }
+        }
+        set_setting('category_plan_undo', json_encode(['at' => date('Y-m-d H:i:s'), 'items' => $items, 'moved' => $moved, 'made' => $made, 'gone' => $gone]));
         $done();
     } catch (Exception $e) { $fail(); throw $e; }
     return count($items);
@@ -235,6 +282,7 @@ function category_plan_undo() {
     if (!$u) return 0;
     [$done, $fail] = category_plan_tx();
     try {
+        foreach (array_reverse($u['gone'] ?? []) as $c) q('INSERT IGNORE INTO categories (id, name, parent_id) VALUES (?,?,?)', [(int)$c['id'], $c['name'], $c['parent_id']]);   // parents first (reversed)
         foreach ($u['items'] as $id => $cat) q('UPDATE items SET category_id = ? WHERE id = ?', [$cat, (int)$id]);
         foreach ($u['moved'] as $id => $par) q('UPDATE categories SET parent_id = ? WHERE id = ?', [$par, (int)$id]);
         // categories Apply created are removed only when nothing uses them now

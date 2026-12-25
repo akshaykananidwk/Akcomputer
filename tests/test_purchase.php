@@ -453,3 +453,30 @@ t_ok('the month-wise table has this month with the overdue bill in it',
      strpos($plain, date('F Y') . ' this month, with overdue 2 bills ₹3,500.00') !== false);
 t_ok('and next month on its own line', strpos($plain, date('F Y', strtotime($next)) . ' 1 bill ₹7,000.00') !== false);
 t_ok('the months add up to the total payable', strpos($plain, 'Total payable 3 bills ₹10,500.00') !== false);
+$want = function () { $bk = 0; foreach (all("SELECT id FROM bank_accounts WHERE is_active = 1 AND account_type <> 'credit_card'" . bank_hide_sql()) as $b) $bk += bank_account_balance($b['id']); return $bk + total_cash_in_hand() - 10500; };
+$w = $want();
+t_ok('Bank + Cash − Total Payable: the Cash & Bank figures minus every due bill', strpos($plain, '= Bank + Cash − Payable ' . ($w < 0 ? '−₹' . money(-$w) : '₹' . money($w))) !== false, (string)$w);
+t_ok('...shown only to those who may see the whole cash & bank', (bool)preg_match("/if \\(can\\('cashbank\\.viewall'\\)\\) \\{\\s+\\\$bankBal = 0;/", file_get_contents(dirname(__DIR__) . '/includes/report_body.php')));
+
+t_group('Paste Bill Lines: a pasted bill becomes purchase rows');
+require_once __DIR__ . '/../includes/ocr.php';
+require_once __DIR__ . '/../includes/bill_scan.php';
+$pp = pp_parse("ERD 65W USB Type-C Cotton Charging Cable (UC332) | 5 | 90\nCable Protector Ring (Packet)\t40\t1.20\n1\\. MASTER 64GB USB Pen Drive\nQty: 2 | Rate: ₹600 | Amount: ₹1,200\n\nnot a line\nZero | 0 | 5");
+t_eq('"Name | Qty | Rate", tab lines and a name with a "Qty: … | Rate: …" line under it are read; empty / zero lines skipped',
+     $pp, [['ERD 65W USB Type-C Cotton Charging Cable (UC332)', 5.0, 90.0], ['Cable Protector Ring (Packet)', 40.0, 1.2], ['MASTER 64GB USB Pen Drive', 2.0, 600.0]]);
+q("INSERT INTO items (name, model, purchase_price, selling_price, tax_rate, is_active, item_type) VALUES ('PP Tiger 60W Fast Car Charger (CAR20)', 'CAR20', 230, 350, 18, 1, 'product')"); $ppId = insert_id();
+[$m, $exact] = pp_matches('PP Tiger 60W Fast Car Charger (CAR20)');
+t_ok('an item with the same name is found for sure (✅)', $exact && (int)$m[0]['id'] === $ppId);
+[$m2, $ex2] = pp_matches('TIGER 60W Car Charger New Pack (CAR20)');
+t_ok('...a different wording with the same model number is offered as a likely match (🔎), to be checked', !$ex2 && in_array($ppId, array_map('intval', array_column($m2, 'id')), true));
+// the owner's real bill: short codes must never match inside other models
+q("INSERT INTO items (name, model, purchase_price, selling_price, tax_rate, is_active, item_type) VALUES
+   ('PPX Consistent Waves USB Wired Gaming Keyboard (CTGK1110)', 'CTGK1110', 1, 1, 18, 1, 'product'),
+   ('PPX Samsung 16GB DDR4 2666MHz UDIMM Desktop RAM (M378A2K43CB1-CTD)', 'M378A2K43CB1-CTD', 1, 1, 18, 1, 'product'),
+   ('PPX CP PLUS 64GB MicroSD Memory Card (Class 10)', '', 1, 1, 18, 1, 'product'),
+   ('Master 64GB USB 3.2 Flash Drive (USB Type-A) PPX', '', 1, 1, 18, 1, 'product')");
+$wrong = [];
+foreach (['TIGER Car Mobile Holder Stand (K1)', 'TIGER Bike Mobile Holder Stand (K4)', 'GK B1 Extension Board 5 Meter (B1)', 'MASTER 16GB USB Pen Drive'] as $n) { [$m] = pp_matches($n); foreach ($m as $x) if (strpos($x['name'], 'PPX') !== false) $wrong[] = "$n -> {$x['name']}"; }
+t_eq('"K1", "K4", "B1", "16GB" never match a keyboard, RAM or memory card (the owner saw that)', $wrong, []);
+[$m3] = pp_matches('MASTER 64GB USB Pen Drive');
+t_ok('...but "MASTER 64GB USB Pen Drive" finds "Master 64GB USB 3.2 Flash Drive" (pen drive = flash drive)', $m3 && strpos($m3[0]['name'], 'Master 64GB USB 3.2 Flash Drive') === 0);

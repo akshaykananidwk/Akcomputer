@@ -44,26 +44,23 @@ $faqs = [
     'Is installation or service available?' =>
         'Yes, ' . $app_name . ' in ' . shop_city() . ', with both installation and after-sales service.',
 ];
-$metaDesc = $it['name'] . ' price in ' . shop_place() . ': ₹' . money($dp) . ' (' . $monthYear . ') at ' . $app_name . '. ' .
-            ($it['brand'] ? $it['brand'] . ' ' . $it['model'] . '. ' : '') .
-            'Genuine product, warranty, installation & WhatsApp ordering. ' . ($it['cat_name'] ? $it['cat_name'] . ' price list inside.' : '');
+[$priceTitle, $metaDesc] = seo_product_snippet($it, $dp, $inStock, 'price');
 ?><!DOCTYPE html>
-<html lang="gu">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= e($it['name']) ?> Price — ₹<?= money($dp) ?> (<?= e($monthYear) ?>) | <?= e(shop_city()) ?> | <?= e($app_name) ?></title>
+<title><?= e($priceTitle) ?></title>
 <meta name="description" content="<?= e(mb_substr($metaDesc, 0, 300)) ?>">
-<link rel="canonical" href="<?= e($purl) ?>">
+<link rel="canonical" href="<?= e($prodUrl) ?>"><?php /* Search Console: the price page and the product page competed for the same searches (both on page 2) - Google now counts them as one, the product page */ ?>
 <meta property="og:type" content="product">
 <meta property="og:site_name" content="<?= e($app_name) ?>">
-<meta property="og:title" content="<?= e($it['name']) ?> Price — ₹<?= money($dp) ?> (<?= e($monthYear) ?>)">
+<meta property="og:title" content="<?= e($priceTitle) ?>">
 <meta property="og:description" content="<?= e(mb_substr($metaDesc, 0, 200)) ?>">
 <meta property="og:url" content="<?= e($purl) ?>">
 <?php if ($it['photo']): ?><meta property="og:image" content="<?= e(base_url($it['photo'])) ?>"><?php endif; ?>
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="<?= e(base_url('assets/icon.svg')) ?>" type="image/svg+xml">
-<link rel="stylesheet" href="<?= e(base_url('assets/style.css')) ?>?v=<?= asset_v('style.css') ?>">
+<link rel="icon" href="<?= e(base_url('favicon.ico')) ?>" sizes="32x32"><link rel="icon" href="<?= e(base_url('assets/store-icon.svg')) ?>" type="image/svg+xml">
 <?= seo_public_css() ?>
 <?= seo_jsonld([
     '@context' => 'https://schema.org', '@type' => 'Product',
@@ -73,7 +70,7 @@ $metaDesc = $it['name'] . ' price in ' . shop_place() . ': ₹' . money($dp) . '
     'category' => $it['cat_name'],
     'offers' => ['@type' => 'Offer', 'url' => $purl, 'priceCurrency' => 'INR', 'price' => (string)$dp,
                  'availability' => $inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-                 'seller' => ['@type' => 'Organization', 'name' => $app_name]],
+                 'seller' => ['@id' => seo_store_id()]],
 ]) ?>
 <?= seo_faq_jsonld($faqs) ?>
 <?= seo_breadcrumbs([[$app_name, base_url('catalog.php')],
@@ -88,8 +85,8 @@ $metaDesc = $it['name'] . ' price in ' . shop_place() . ': ₹' . money($dp) . '
 </style>
 </head>
 <body>
-<?= seo_public_header() ?>
-<div class="crumbs"><a href="<?= e(base_url('catalog.php')) ?>">Store</a> ›
+<?= seo_public_header('Price') ?>
+<div class="crumbs"><a href="<?= e(store_home_url()) ?>">Store</a> ›
   <?php if ($it['cat_name']): ?><a href="<?= e(seo_cat_url($it['cat_name'])) ?>"><?= e($it['cat_name']) ?></a> ›<?php endif; ?>
   <?= e($it['name']) ?> Price</div>
 
@@ -101,7 +98,7 @@ $metaDesc = $it['name'] . ' price in ' . shop_place() . ': ₹' . money($dp) . '
       <div class="amt">₹<?= money($dp) ?></div>
       <div class="upd">✔ Updated: <?= e($monthYear) ?> · <?= $inStock ? '✅ In stock at ' . e($app_name) . ', ' . e(shop_city()) : '📦 Available on order' ?></div>
       <div class="pbtns">
-        <a class="btn btn-block" href="<?= e($prodUrl) ?>" style="background:linear-gradient(100deg,#4f46e5,#2563eb);border:0">🛒 View Product &amp; Order</a>
+        <a class="btn btn-block" href="<?= e($prodUrl) ?>">🛒 View Product &amp; Order</a>
         <?php if ($waShop): ?>
         <a class="btn btn-success btn-block" href="https://wa.me/<?= e($waShop) ?>?text=<?= rawurlencode("Hello! " . $label . " priced Rs " . money($dp) . " — I would like more detail.\n" . $purl) ?>" rel="noopener">💬 Confirm the price on WhatsApp</a>
         <?php endif; ?>

@@ -154,7 +154,7 @@ function ak_earn_web_order(array $o) {
     $items = array_map(fn($l) => ['code' => ak_earn_item_code($l['id'] ?? 0), 'qty' => (int)($l['qty'] ?? 1), 'price' => round((float)($l['price'] ?? 0), 2)], $lines);
     return [
         'id' => (string)($o['order_no'] ?: doc_no('WEB', $o['id'])),
-        'amount' => round((float)$o['total'], 2),
+        'amount' => round((float)$o['total'] - (float)($o['ship_charge'] ?? 0), 2),   // the goods, not the courier charge
         'code' => ak_earn_order_code($lines),
         'name' => (string)$o['customer_name'],
         'mobile' => mobile10($o['mobile']),
@@ -188,8 +188,12 @@ function ak_earn_order_status($webOrderId, $old, $new) {
     }, 'order_' . $new);
 }
 
-/** One website item as an AK Earn product. */
-function ak_earn_item_product(array $it) {
+/** Can a partner sell it? Not a service charge, and it has a price. */
+function ak_earn_sellable(array $it) { return ($it['item_type'] ?? '') !== 'service' && round((float)$it['selling_price'], 2) > 0; }
+
+/** One website item as an AK Earn product. $stock = web_stock_map(), the total the product page shows; AK Earn (1.0.47 or
+ *  later) is told only yes or no, never how many. */
+function ak_earn_item_product(array $it, array $stock) {
     $img = (string)($it['photo'] ?? '');
     if ($img !== '' && !preg_match('~^https?://~', $img)) $img = base_url(ltrim($img, '/'));
     $p = [
@@ -201,6 +205,7 @@ function ak_earn_item_product(array $it) {
         'description' => mb_substr(trim(strip_tags((string)($it['description'] ?? ''))), 0, 1000),
         'url' => base_url('product.php?id=' . (int)$it['id']),
         'status' => ((int)$it['is_active'] && (int)$it['show_on_website']) ? 'active' : 'inactive',
+        'in_stock' => (float)($stock[(int)$it['id']] ?? 0) > 0,
     ];
     if (preg_match('~^https://~', $img)) $p['image'] = $img;
     return $p;
@@ -212,28 +217,31 @@ function ak_earn_item_product(array $it) {
 function ak_earn_sync_item($itemId, $force = false) {
     ak_earn(function () use ($itemId, $force) {
         $it = row('SELECT * FROM items WHERE id = ?', [(int)$itemId]);
-        if ($it && !(int)$it['show_on_website'] && !$force) return null;
-        $p = $it ? ak_earn_item_product($it)
+        if ($it && ((!(int)$it['show_on_website'] && !$force) || !ak_earn_sellable($it))) return null;   // one that lost its price goes off with the daily full list
+        $p = $it ? ak_earn_item_product($it, web_stock_map())
                  : ['code' => ak_earn_item_code($itemId), 'name' => 'Item ' . (int)$itemId, 'price' => 0, 'billing' => 'one_time', 'status' => 'inactive'];
         return ak_sync_products([$p], false);   // just this one - everything else stays as it is
     }, 'product_sync');
 }
 
+/** The website items a partner can sell. */
+function ak_earn_shop_products() {
+    $stock = web_stock_map();
+    return array_map(fn($it) => ak_earn_item_product($it, $stock),
+        array_values(array_filter(all('SELECT * FROM items WHERE is_active = 1 AND show_on_website = 1 ORDER BY id'), 'ak_earn_sellable')));
+}
+
 /** Every product the master should know: the website items, and (on the
- *  platform) the software's plans. Sent in chunks of 100. */
+ *  platform) the software's plans. AK Earn takes up to 3,000 in one call. */
 function ak_earn_sync_all() {
     if (!ak_earn_boot()) return ['status' => 'error', 'message' => 'AK Earn is not set up'];
-    $products = [];
-    if (ak_earn_own_site()) {
-        foreach (all('SELECT * FROM items WHERE is_active = 1 AND show_on_website = 1 ORDER BY id') as $it) $products[] = ak_earn_item_product($it);
-    }
-    $products = array_merge($products, ak_earn_plan_products());
+    $products = array_merge(ak_earn_own_site() ? ak_earn_shop_products() : [], ak_earn_plan_products());
     // A FULL list switches off, in AK Earn, every product it does not
     // contain - so the whole list goes in one request. Only a catalogue too
     // big for one request goes in parts, and then as partial updates (a part
     // must never switch off what is in the other parts).
     $synced = 0; $errors = [];
-    $full = count($products) <= 1000;
+    $full = count($products) <= 3000;
     foreach ($full ? [$products] : array_chunk($products, 200) as $chunk) {
         if (!$chunk) continue;
         $r = ak_sync_products($chunk, $full);
@@ -254,7 +262,7 @@ function ak_earn_plan_products() {
         if (!function_exists('pq')) return [];
         foreach (pq('SELECT * FROM plans ORDER BY sort_order, id')->fetchAll() as $pl) {
             $st = (int)$pl['is_active'] ? 'active' : 'inactive';
-            $base = ['description' => 'Shop software - ' . $pl['name'] . ' plan', 'url' => base_url('signup.php'), 'status' => $st];
+            $base = ['description' => 'Shop software - ' . $pl['name'] . ' plan', 'url' => base_url('signup.php'), 'status' => $st, 'in_stock' => $st === 'active'];   // software does not run out
             if ((float)$pl['price_month'] > 0)
                 $out[] = ['code' => ak_earn_plan_code($pl, 1), 'name' => $pl['name'] . ' plan (monthly)', 'price' => round((float)$pl['price_month'], 2),
                           'renewal_price' => round((float)$pl['price_month'], 2), 'billing' => 'monthly'] + $base;

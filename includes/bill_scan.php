@@ -211,3 +211,38 @@ function bs_best_token($desc) {
     usort($toks, fn($a, $b) => mb_strlen($b) <=> mb_strlen($a));
     return $toks[0];
 }
+
+// ---- Paste Bill Lines (purchase_paste.php) ----
+/** "Name | Qty | Rate [| Amount]" lines (also tabs, or "Qty: 5 | Rate: ₹90" under a name line). */
+function pp_parse($text) {
+    $out = []; $pending = '';
+    foreach (preg_split('/\R/', (string)$text) as $ln) {
+        $ln = trim(str_replace(['₹', 'Rs.', 'Rs '], '', $ln));
+        if ($ln === '' || preg_match('/^(```|text$|#|\d+\\\\?\.\s*$)/i', $ln)) continue;
+        if (preg_match('/qty\s*:?\s*([\d.]+).*?rate\s*:?\s*([\d.,]+)/i', $ln, $m) && $pending !== '') {   // a "Qty: 5 | Rate: 90 | Amount: 450" line under its name
+            $out[] = [$pending, (float)$m[1], (float)str_replace(',', '', $m[2])]; $pending = ''; continue;
+        }
+        $p = array_map('trim', preg_split('/\s*[|\t]\s*/', $ln));
+        if (count($p) >= 3 && is_numeric(str_replace(',', '', $p[1])) && is_numeric(str_replace(',', '', $p[2]))) { $out[] = [$p[0], (float)str_replace(',', '', $p[1]), (float)str_replace(',', '', $p[2])]; $pending = ''; continue; }
+        $pending = preg_replace('/^\d+\s*[\\\\.)]+\s*/', '', $ln);   // "1\. ERD ..." heading -> the name
+    }
+    return array_values(array_filter($out, fn($r) => $r[0] !== '' && $r[1] > 0));
+}
+/** Existing items this line may be - strict, because a wrong match puts the stock on the
+ *  wrong item: the exact name; else the same model number (the whole model, not a piece
+ *  of one: "K1" is not "CTGK1110"); else every word of the name (brand included). */
+function pp_matches($name) {
+    $cols = 'SELECT id, name, model, purchase_price, tax_rate FROM items WHERE is_active = 1 AND ';
+    $exact = all($cols . 'LOWER(name) = LOWER(?) LIMIT 1', [$name]);
+    if ($exact) return [$exact, true];
+    $model = preg_match('/\(([^()]*\d[^()]*)\)\s*$/', $name, $m) ? trim(preg_replace('/,.*$/', '', $m[1])) : '';
+    if (mb_strlen($model) >= 3) {
+        $norm = strtoupper(preg_replace('/[\s.\-_\/]+/', '', $model));
+        $byModel = all($cols . "(UPPER(REPLACE(REPLACE(REPLACE(COALESCE(model,''), '-', ''), ' ', ''), '.', '')) = ? OR name LIKE ?) LIMIT 5", [$norm, '%(' . $model . ')%']);
+        if ($byModel) return [$byModel, false];
+    }
+    $plain = preg_replace(['/\([^()]*\)\s*$/', '/\bpen ?drive\b/i'], ['', 'Flash Drive'], $name);   // a pen drive is a flash drive in the item list
+    $words = array_filter(preg_split('/[\s,.\/\-()]+/u', $plain), fn($w) => mb_strlen($w) >= 2);
+    return [count($words) >= 3 ? bs_match_desc(implode(' ', array_slice($words, 0, 6))) : [], false];
+}
+

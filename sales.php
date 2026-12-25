@@ -208,7 +208,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'update') {
         // quantity (each serial = one physical unit). So 4 serials with qty
         // left at 1 is treated as qty 4 automatically instead of erroring.
         $rowSerials = array_values(array_filter(array_map('trim', (array)($serialSel[$n] ?? []))));
-        if ($rowSerials) $qty = count($rowSerials);
+        // ...but never fewer pieces than typed: 6 typed with 3 serials picked is 6 pieces
+        if ($rowSerials) $qty = max($qty, count(array_unique($rowSerials)));
         if (!$iid || $qty <= 0) continue;
         $price = (float)($prices[$i] ?? 0);
         $tr = $company['is_gst'] && !biz_on('gst_composition') ? (float)($taxes[$i] ?? 0) : 0;   // a composition dealer may not charge GST
@@ -271,7 +272,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'update') {
     // the number is matched however it was typed (+91, spaces, a leading 0) -
     // the same person must land on their own ledger, not get a second party
     if (strlen(mobile10($custMobile)) === 10) $custMobile = mobile10($custMobile);
-    if (!$party_id && $custMobile !== '') {
+    else $custMobile = mb_substr(trim((string)$custMobile), 0, 15);   // the column holds 15: never let a long entry stop the bill
+    if (!$party_id && strlen($custMobile) === 10 && ctype_digit($custMobile)) {   // only a real 10-digit mobile finds or makes a party (two numbers or a typo once broke the save)
         $existing = party_by_mobile($custMobile);
         if ($existing) {
             $party_id = (int)$existing['id'];
@@ -282,6 +284,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'update') {
             $party_id = insert_id();
         }
     }
+    if (!$party_id && $total - $paid > 0.009) $party_id = party_for_name($custName);   // udhar on a name only: it needs a ledger
 
     $pdo = db();
     $pdo->beginTransaction();
@@ -310,12 +313,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'update') {
         $allowNeg = setting('allow_negative_stock', '1') === '1';
         foreach ($rows as $r) {
             $item = row('SELECT * FROM items WHERE id = ?', [$r['item_id']]);
-            $serials = array_values(array_filter(array_map('trim', (array)($serialSel[$r['n']] ?? []))));
-            if ($item['serial_tracked'] && count($serials) > 0 && count($serials) != $r['qty']) {
-                throw new Exception("Select {$r['qty']} serial number(s) for {$item['name']} (or none for advance billing).");
-            }
-            if ($item['serial_tracked'] && !$serials && !$allowNeg) {
-                throw new Exception("Select serial number(s) for {$item['name']}.");
+            $serials = array_values(array_unique(array_filter(array_map('trim', (array)($serialSel[$r['n']] ?? [])))));
+            // same rule as a new bill: all, some or none of the serials - only more than the pieces is refused
+            if ($item['serial_tracked'] && count($serials) > $r['qty']) {
+                throw new Exception(count($serials) . " serial numbers picked for {$r['qty']} piece(s) of {$item['name']} - remove the extra ones.");
             }
             $rloc = locked_location_id() ?: ($r['loc'] ?: $loc_id);
             // service: cost = only this line's typed outside expense
@@ -386,6 +387,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'update') {
            $subtotal, $discount, $discType, $discPct, $tax, $shipping, $adjustment, $roundOff, $total, $paid,
            $modeCode, $pmId, $bankAccId, payment_status($total, $paid), post('notes'),
            trim((string)post('delivery_address')) ?: null, $tradeVal, $sid]);
+
+        // Party changed on the bill → the money received WITH this bill goes to the new
+        // party's ledger too (it stayed with the old party / walk-in before, so the new
+        // party showed the bill as owed while the bill said "Paid")
+        if ((int)$party_id !== (int)$sale['party_id']) {
+            $moved = q("UPDATE payments SET party_id = ? WHERE ref_type = 'sale' AND ref_id = ? AND direction = 'in' AND (party_id <=> ?)", [$party_id ?: null, $sid, $sale['party_id'] ?: null])->rowCount();
+            if ($moved) log_activity('payment_party_follow_bill', $sale['invoice_no'] . ": $moved payment(s) party #" . (int)$sale['party_id'] . ' -> #' . (int)$party_id);
+        }
 
         // Mode/bank changed on the bill itself → move this bill's existing
         // ledger entries with it, so the money shows in the right cashbook/
@@ -466,6 +475,13 @@ if ($action === 'new' || $action === 'edit') {
                           'staff_id' => (int)$ap['staff_id']]];
             $apptId = (int)$ap['id'];
         }
+    } elseif ((int)get('web_order') && can('weborders.view')) {
+        // a website or app order: its customer, its items at the price the customer
+        // saw and the delivery charge are filled in. Nothing is saved until this form is.
+        require_once __DIR__ . '/includes/store_order.php';
+        if ($wo = row('SELECT * FROM web_orders WHERE id = ?', [(int)get('web_order')])) {
+            [$preSale, $preItems, $woOut] = store_order_bill($wo, $companies[0]['id'] ?? 0, $u['location_id']);
+        }
     } elseif ((int)get('park')) {
         $pk = row('SELECT * FROM parked_bills WHERE id = ?', [(int)get('park')]);
         if ($pk) {
@@ -518,7 +534,14 @@ if ($action === 'new' || $action === 'edit') {
     $page_title = $isEdit ? 'Edit Bill ' . $editSale['invoice_no'] : 'New Bill';
     include __DIR__ . '/includes/header.php';
     ?>
-    <?php if ($est && ($est['src'] ?? '') === 'assistant'): ?><div class="flash flash-info">🧑‍💼 From Sales Assistant <?= count($estItems) ?> items filled in — check the quantities and prices, then save.</div>
+    <?php if (!empty($wo)): ?><div class="flash flash-info">🌐 From website order <b><?= e($wo['order_no']) ?></b> — its total is <b>₹<?= money($wo['total']) ?></b><?= (float)($wo['ship_charge'] ?? 0) > 0 ? ' with ₹' . money($wo['ship_charge']) . ' courier charge (in Shipping)' : '' ?>. Check it and save.
+      <?= !empty($wo['paid_at']) ? '<br>💳 Already paid online: ₹' . money($wo['paid_amount']) . ' by Razorpay — do not take it again. Write it in "Paid now" and choose the payment mode it came by, not cash.'
+        : '<br>"Paid now" is 0: write there what the customer has paid. Left at 0, the bill is saved as due.' ?>
+      <br>These are the full prices the customer saw. If you choose a GST firm, GST is added on top of them.</div>
+      <?php if ($woOut): ?><div class="flash flash-error">Not filled in, because they are no longer in Items: <?= e(implode(', ', $woOut)) ?></div><?php endif; ?>
+      <?php if ($wo['status'] === 'cancelled'): ?><div class="flash flash-error">This order was cancelled.</div><?php endif; ?>
+      <?php if ($bl = store_order_bills()[$wo['order_no']] ?? null): ?><div class="flash flash-error">A bill for this order is already there: <a href="sale_view.php?id=<?= (int)$bl['id'] ?>"><?= e($bl['invoice_no']) ?></a></div><?php endif; ?>
+    <?php elseif ($est && ($est['src'] ?? '') === 'assistant'): ?><div class="flash flash-info">🧑‍💼 From Sales Assistant <?= count($estItems) ?> items filled in — check the quantities and prices, then save.</div>
     <?php elseif ($est): ?><div class="flash flash-info">Converting <?= e($est['estimate_no']) ?> — serial-tracked items will need their serial re-selected.</div><?php endif; ?>
     <?php if ($isEdit && array_filter($editItems, fn($it) => $it['serials'])): ?><div class="flash flash-info">Serial-tracked items' serial numbers will need to be re-selected.</div><?php endif; ?>
     <?php if ($isEdit && !is_full_admin() && strtotime($editSale['created_at']) < time() - 86400): ?><div class="flash flash-info">⏳ This bill is more than 24 hours old — saving will not apply the change directly, it goes for admin approval.</div><?php endif; ?>
@@ -570,10 +593,6 @@ if ($action === 'new' || $action === 'edit') {
           <input type="text" name="customer_name" id="customer_name" placeholder="Customer name (blank = walk-in)">
         </div>
         <div class="bf-card">
-          <div class="bf-t"><span class="bf-ico i-orange">🏷️</span>Price Type</div>
-          <select name="price_type" id="price_type"><option value="retail">Retail</option><option value="b2b">B2B</option></select>
-        </div>
-        <div class="bf-card">
           <div class="bf-t"><span class="bf-ico">👥</span>Party
             <span class="bf-req" id="partyReqHint" style="display:none">— required for a Credit bill</span>
             <?php if (can('parties.add')): ?><a href="#" onclick="document.getElementById('qpModal').style.display='block';document.getElementById('qp_name').focus();return false" style="margin-left:auto;font-weight:600;font-size:12.5px">+ New party</a><?php endif; ?>
@@ -581,7 +600,7 @@ if ($action === 'new' || $action === 'edit') {
           <select name="party_id" id="party_id">
             <option value="">-- Walk-in customer --</option>
             <?php foreach ($parties as $p): ?>
-            <option value="<?= $p['id'] ?>" data-mobile="<?= e($p['mobile']) ?>" data-credit="<?= $p['credit_days'] ?>" data-points="<?= (int)$p['loyalty_points'] ?>"><?= e($p['name']) ?></option>
+            <option value="<?= $p['id'] ?>" data-mobile="<?= e($p['mobile']) ?>" data-credit="<?= $p['credit_days'] ?>" data-points="<?= (int)$p['loyalty_points'] ?>"<?= !$isEdit && (int)get('party') === (int)$p['id'] ? ' selected' : '' ?>><?= e($p['name']) ?></option>
             <?php endforeach; ?>
           </select>
         </div>
@@ -601,43 +620,6 @@ if ($action === 'new' || $action === 'edit') {
       </div>
       <?php endif; ?>
       <div id="partyWarn" class="flash flash-info no-print" style="display:none;margin:0 0 12px"></div>
-
-      <div class="bf-grid">
-        <div class="bf-card">
-          <div class="bf-t"><span class="bf-ico">🏢</span>Firm Name</div>
-          <select name="company_id" id="company_id">
-            <?php foreach ($companies as $c): ?>
-            <option value="<?= $c['id'] ?>" data-gst="<?= $c['is_gst'] ?>"><?= e($c['name']) ?><?= $c['is_gst'] ? ' (GST)' : '' ?></option>
-            <?php endforeach; ?>
-          </select>
-        </div>
-        <div class="bf-card">
-          <div class="bf-t"><span class="bf-ico i-green">🏬</span>Godown / Location</div>
-          <select name="location_id" id="location_id">
-            <?php foreach ($locations as $l): ?>
-            <option value="<?= $l['id'] ?>" <?= $l['id'] == $u['location_id'] ? 'selected' : '' ?>><?= e($l['name']) ?></option>
-            <?php endforeach; ?>
-          </select>
-        </div>
-        <div class="bf-card bf-wide">
-          <div class="bf-t"><span class="bf-ico i-purple">📅</span>Payment Terms</div>
-          <!-- The terms are chips rather than a dropdown: they are picked on
-               every bill and the answer has to be readable across a counter.
-               The select underneath is still the value - see Bill.chips(). -->
-          <div class="bf-terms">
-            <div class="bf-terms-chips">
-              <select name="credit_days" id="credit_days">
-                <?php foreach ($terms as $t): ?><option value="<?= $t['days'] ?>"><?= e($t['label']) ?></option><?php endforeach; ?>
-              </select>
-            </div>
-            <div class="bf-terms-due">
-              <label for="due_date">Due On <span class="muted" style="font-weight:normal">— a day here overrides the terms</span></label>
-              <input type="date" name="due_date" id="due_date">
-            </div>
-          </div>
-        </div>
-      </div>
-
 
       <div class="bf-card bf-items" style="margin-bottom:12px">
         <div class="bf-head-row">
@@ -687,7 +669,7 @@ if ($action === 'new' || $action === 'edit') {
 
       <?php $pms = active_payment_methods(); $banks = all('SELECT * FROM bank_accounts WHERE is_active = 1' . bank_hide_sql() . " ORDER BY account_type = 'credit_card', is_default DESC, account_name"); ?>
       <div class="bf-grid c4">
-        <div class="bf-card">
+        <div class="bf-card bf-inline">
           <div class="bf-t"><span class="bf-ico i-orange">🏷️</span>Discount</div>
           <div style="display:flex;gap:6px">
             <input type="number" step="any" inputmode="decimal" id="discount_val" name="discount_val" value="0" oninput="Bill.totals()" style="flex:1">
@@ -699,27 +681,19 @@ if ($action === 'new' || $action === 'edit') {
           <input type="hidden" name="discount" id="discount" value="0">
           <input type="hidden" name="discount_type" id="discount_type" value="amount">
         </div>
-        <div class="bf-card">
-          <div class="bf-t"><span class="bf-ico">🚚</span>Shipping (₹)</div>
-          <input type="number" step="any" inputmode="decimal" name="shipping" id="shipping" value="<?= 0 + (float)($preSale['shipping'] ?? 0) ?>" oninput="Bill.totals()">
-        </div>
-        <div class="bf-card">
-          <div class="bf-t"><span class="bf-ico i-purple">↕️</span>Adjustment (₹, +/-)</div>
-          <input type="number" step="any" inputmode="decimal" name="adjustment" id="adjustment" value="<?= 0 + (float)($preSale['adjustment'] ?? 0) ?>" oninput="Bill.totals()">
-        </div>
         <?php if (!$isEdit && setting('loyalty_enabled') === '1'): ?>
         <div class="bf-card">
           <div class="bf-t"><span class="bf-ico i-orange">⭐</span>Redeem Points <span class="muted" id="pointsAvail" style="font-weight:normal"></span></div>
           <input type="number" step="1" min="0" inputmode="numeric" name="redeem_points" id="redeem_points" value="0" oninput="Bill.totals()">
         </div>
         <?php endif; ?>
-        <div class="bf-card">
+        <div class="bf-card bf-inline">
           <?php if ($isEdit): ?>
           <div class="bf-t"><span class="bf-ico i-green">💵</span>Paid (₹)</div>
           <input type="number" step="any" inputmode="decimal" name="paid" id="paid" value="<?= 0 + $editSale['paid'] ?>" max="<?= 0 + $editSale['total'] ?>">
           <?php else: ?>
-          <div class="bf-t"><span class="bf-ico i-green">💵</span>Paid now (₹) <a href="javascript:payFull()" style="margin-left:auto;font-weight:600;font-size:12.5px">[full]</a></div>
-          <input type="number" step="any" inputmode="decimal" name="paid" id="paid" value="0">
+          <div class="bf-t"><span class="bf-ico i-green">💵</span>Paid now (₹)</div>
+          <div style="display:flex;gap:8px"><input type="number" step="any" inputmode="decimal" name="paid" id="paid" value="0" style="flex:1;min-width:0"><button type="button" class="bf-full" onclick="payFull()">Full</button></div>
           <?php endif; ?>
         </div>
         <div class="bf-card bf-wide">
@@ -754,8 +728,59 @@ if ($action === 'new' || $action === 'edit') {
            made this screen feel like a form to fill in rather than a bill
            to write. They open when they are wanted, and a bill that HAS
            one opens with it already showing. -->
-      <details class="more-opts no-print"<?= ($tiRows || !empty($preSale['delivery_address'])) ? ' open' : '' ?>>
-        <summary>⚙️ More options — a second payment, a trade-in, a delivery address</summary>
+      <?php // the things set once in a while (price list, firm, godown, credit days, shipping) wait here,
+            // so the counter screen is: customer → items → paid → Save. Closed, they still go with the bill. ?>
+      <details class="more-opts no-print"<?= ($tiRows || !empty($preSale['delivery_address']) || (float)($preSale['shipping'] ?? 0) || (float)($preSale['adjustment'] ?? 0)) ? ' open' : '' ?>>
+        <summary>⚙️ More options — price type, firm, godown, payment terms, shipping, a second payment, trade-in, delivery address</summary>
+      <div class="bf-grid" style="margin-bottom:10px">
+        <div class="bf-card">
+          <div class="bf-t"><span class="bf-ico i-orange">🏷️</span>Price Type</div>
+          <select name="price_type" id="price_type"><option value="retail">Retail</option><option value="b2b">B2B</option></select>
+        </div>
+        <div class="bf-card">
+          <div class="bf-t"><span class="bf-ico">🏢</span>Firm Name</div>
+          <select name="company_id" id="company_id">
+            <?php foreach ($companies as $c): ?>
+            <option value="<?= $c['id'] ?>" data-gst="<?= $c['is_gst'] ?>"><?= e($c['name']) ?><?= $c['is_gst'] ? ' (GST)' : '' ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="bf-card">
+          <div class="bf-t"><span class="bf-ico i-green">🏬</span>Godown / Location</div>
+          <select name="location_id" id="location_id">
+            <?php foreach ($locations as $l): ?>
+            <option value="<?= $l['id'] ?>" <?= $l['id'] == $u['location_id'] ? 'selected' : '' ?>><?= e($l['name']) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="bf-card">
+          <div class="bf-t"><span class="bf-ico">🚚</span>Shipping (₹)</div>
+          <input type="number" step="any" inputmode="decimal" name="shipping" id="shipping" value="<?= 0 + (float)($preSale['shipping'] ?? 0) ?>" oninput="Bill.totals()">
+        </div>
+        <div class="bf-card">
+          <div class="bf-t"><span class="bf-ico i-purple">↕️</span>Adjustment (₹, +/-)</div>
+          <input type="number" step="any" inputmode="decimal" name="adjustment" id="adjustment" value="<?= 0 + (float)($preSale['adjustment'] ?? 0) ?>" oninput="Bill.totals()">
+        </div>
+        <div class="bf-card bf-wide">
+          <div class="bf-t"><span class="bf-ico i-purple">📅</span>Payment Terms</div>
+          <!-- The terms are chips rather than a dropdown: they are picked on
+               every bill and the answer has to be readable across a counter.
+               The select underneath is still the value - see Bill.chips(). -->
+          <div class="bf-terms">
+            <div class="bf-terms-chips">
+              <select name="credit_days" id="credit_days">
+                <?php foreach ($terms as $t): ?><option value="<?= $t['days'] ?>"><?= e($t['label']) ?></option><?php endforeach; ?>
+              </select>
+            </div>
+            <div class="bf-terms-due">
+              <label for="due_date">Due On <span class="muted" style="font-weight:normal">— a day here overrides the terms</span></label>
+              <input type="date" name="due_date" id="due_date">
+            </div>
+          </div>
+        </div>
+      </div>
+
+
         <div class="bf-opts">
           <?php if (!$isEdit): ?>
           <!-- Rs 2,000 cash + Rs 3,000 UPI: the second way to pay -->
@@ -795,7 +820,7 @@ if ($action === 'new' || $action === 'edit') {
       </details>
 
       <div class="bf-bottom">
-        <div class="bf-card">
+        <div class="bf-card bf-inline">
           <div class="bf-t"><span class="bf-ico">📝</span>Notes</div>
           <input type="text" name="notes" value="<?= e($preSale['notes'] ?? '') ?>" placeholder="Anything worth writing on the bill">
           <?php if (biz_on('biz_prescription') && !$isEdit): ?>
@@ -1277,6 +1302,10 @@ if ($action === 'new' || $action === 'edit') {
         }
         Bill.totals();
       });
+      <?php if (!$isEdit && (int)get('party')): ?>
+      // opened from a party's ledger ("🧾 New Sale"): that party is picked - fill its name, mobile and terms
+      (function () { var ps = document.getElementById('party_id'); if (ps.value) ps.dispatchEvent(new Event('change', { bubbles: true })); })();
+      <?php endif; ?>
 
       // ક્રેડિટ લિમિટ અને એડવાન્સ — asked for the moment a party is picked, so
       // the answer is on screen BEFORE the bill is written, not after
@@ -1384,7 +1413,7 @@ $agg = row("SELECT COUNT(*) n,
 $nAll  = (int)$agg['n'];
 $pages = max(1, (int)ceil($nAll / $per));
 $page  = min($page, $pages);
-$sales = all("SELECT s.*, c.name AS company_name, u2.name AS staff_name
+$sales = all("SELECT s.*, c.name AS company_name, u2.name AS staff_name, (SELECT name FROM parties WHERE id = s.party_id) AS party_name
               FROM sales s
               JOIN companies c ON c.id = s.company_id
               JOIN users u2 ON u2.id = s.created_by
@@ -1530,7 +1559,7 @@ if ($parked): ?>
   <?php foreach ($sales as $s):
       $sDue  = $s['is_cancelled'] ? 0.0 : (float)$s['total'] - (float)$s['paid'];
       $sLate = !$s['is_cancelled'] && $sDue > 0.009 && $s['due_date'] && $s['due_date'] < $today;
-      $sWho  = $s['customer_name'] ?: 'Walk-in'; ?>
+      $sWho  = $s['party_id'] ? bill_name($s) : ($s['customer_name'] ?: 'Walk-in'); ?>
     <div class="slcard<?= $s['is_cancelled'] ? ' sl-canc' : ($sLate ? ' sl-late' : ($sDue > 0.009 ? ' sl-due' : ' sl-paid')) ?>">
       <div class="sl-top">
         <div class="sl-who">
@@ -1600,7 +1629,7 @@ if ($parked): ?>
         <td data-l="Invoice"><a href="sale_view.php?id=<?= $s['id'] ?>"><strong><?= e($s['invoice_no']) ?></strong></a></td>
         <td data-l="Date"><?= dmy($s['sale_date']) ?></td>
         <td data-l="Customer"><?= $s['party_id']
-              ? '<a href="parties.php?action=ledger&id=' . (int)$s['party_id'] . '">' . e($s['customer_name'] ?: 'Walk-in') . '</a>'
+              ? '<a href="parties.php?action=ledger&id=' . (int)$s['party_id'] . '">' . e(bill_name($s)) . '</a>'
               : e($s['customer_name'] ?: 'Walk-in') ?></td>
         <td data-l="Phone"><?= $s['customer_mobile'] ? mobile_link($s['customer_mobile']) : '<span class="muted">—</span>' ?></td>
         <td data-l="Firm" class="muted"><?= e($s['company_name']) ?></td>

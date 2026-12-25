@@ -491,6 +491,22 @@ if ($r === 'payables') {
     echo '<div class="stat s-warn"><div class="stat-label">This Month (with overdue)</div><div class="stat-value">₹' . money($thisMonth) . '</div></div>';
     echo '<div class="stat"><div class="stat-label">Total Payable</div><div class="stat-value">₹' . money($sumAll) . '</div></div>';
     echo '</div>';
+    // can we pay everyone? money in the bank + cash in hand - all purchase dues
+    // (only for those who may see the shop's whole cash & bank)
+    if (can('cashbank.viewall')) {
+        $bankBal = 0;
+        foreach (all("SELECT id FROM bank_accounts WHERE is_active = 1 AND account_type <> 'credit_card'" . bank_hide_sql()) as $bk) $bankBal += bank_account_balance($bk['id']);
+        $cashBal = total_cash_in_hand();
+        $left = $bankBal + $cashBal - $sumAll;
+        echo '<div class="grid-stats">';
+        echo '<div class="stat"><div class="stat-label">🏦 Bank Balance</div><div class="stat-value">₹' . money($bankBal) . '</div></div>';
+        echo '<div class="stat"><div class="stat-label">💵 Cash in Hand</div><div class="stat-value">₹' . money($cashBal) . '</div></div>';
+        echo '<div class="stat"><div class="stat-label">➖ Total Payable</div><div class="stat-value">₹' . money($sumAll) . '</div></div>';
+        echo '<div class="stat ' . ($left < -0.009 ? 's-bad' : 's-good') . '"><div class="stat-label">= Bank + Cash − Payable</div><div class="stat-value">' . ($left < -0.009 ? '−₹' . money(-$left) : '₹' . money($left)) . '</div>'
+           . '<div class="muted" style="font-size:12px">' . ($left < -0.009 ? 'Short by this much to pay every bill today' : 'Left after paying every purchase bill') . '</div></div>';
+        echo '</div>';
+        if ($fCompany || $fParty) echo '<p class="muted" style="font-size:12.5px;margin:-6px 0 10px">Bank and cash are the whole shop\'s; the payable is for the filter you chose.</p>';
+    }
     // rl-scan: on a phone each bill is two short lines - party and amount to
     // pay, then the due date and bill no. Bill / Paid stay on the desktop.
     echo '<div class="table-wrap"><table class="rowlist rl-scan"><thead><tr><th>Due Date</th><th>Party</th><th>Bill No</th><th class="num">Bill ₹</th><th class="num">Paid ₹</th><th class="num">To pay ₹</th></tr></thead><tbody>';
@@ -936,16 +952,52 @@ if ($r === 'bill_profit' && can('reports.profit')) {
     echo '<p class="muted">Profit = items (sale − cost) − discount − loyalty points ± adjustment/round-off. GST is not counted as profit. Cost = the purchase price at the time of the bill; for old bills, the current purchase price is used.</p>';
 }
 
+// ---------------- sold on the day (by when the item was put on a bill) ----------------
+if ($r === 'sold_on_day' && can('reports.profit')) {
+    require_once __DIR__ . '/sold_on_day.php';
+    list($ew, $ep) = report_extra_where('s', $fCompany, $fParty, $fStatus, $fUser);
+    $sod = sold_on_day_rows($from, $to, $ew, $ep);
+    $days = sold_on_day_totals($sod);
+    $tR = array_sum(array_column($days, 'rev')); $tC = array_sum(array_column($days, 'cost')); $tL = array_sum(array_column($days, 'late'));
+    if (empty($reportPdf)) {
+        echo '<div class="grid-stats mb">';
+        echo '<div class="stat"><div class="stat-label">💰 Sold in this period</div><div class="stat-value">₹' . money($tR) . '</div></div>';
+        echo '<div class="stat ' . ($tR - $tC >= 0 ? 's-ok' : 's-bad') . '"><div class="stat-label">📈 Profit</div><div class="stat-value">₹' . money($tR - $tC) . '</div></div>';
+        echo '<div class="stat s-warn"><div class="stat-label">➕ Added to older bills</div><div class="stat-value">₹' . money($tL) . '</div></div>';
+        echo '</div>';
+    }
+    echo '<div class="table-wrap"><table><thead><tr><th>Day</th><th class="num">Bills</th><th class="num">Pieces</th><th class="num">Sold ₹</th><th class="num">Cost ₹</th><th class="num">Profit ₹</th><th class="num">of it on older bills ₹</th></tr></thead><tbody>';
+    foreach ($days as $d => $x) {
+        $pf = $x['rev'] - $x['cost'];
+        echo '<tr><td><a href="reports.php?r=sold_on_day&from=' . e($d) . '&to=' . e($d) . '">' . dmy($d) . '</a></td><td class="num">' . count($x['bills']) . '</td><td class="num">' . (float)round($x['units'], 2)
+           . '</td><td class="num">' . money($x['rev']) . '</td><td class="num">' . money($x['cost']) . '</td><td class="num" style="color:' . ($pf >= 0 ? 'var(--ok)' : 'var(--bad)') . '">' . money($pf)
+           . '</td><td class="num">' . ($x['late'] ? money($x['late']) : '-') . '</td></tr>';
+    }
+    echo '<tr><td><strong>Total</strong></td><td></td><td></td><td class="num"><strong>' . money($tR) . '</strong></td><td class="num"><strong>' . money($tC) . '</strong></td><td class="num"><strong>' . money($tR - $tC) . '</strong></td><td class="num"><strong>' . money($tL) . '</strong></td></tr>';
+    echo '</tbody></table></div>';
+    // one day picked: every item behind that day's number
+    if ($from === $to && $sod) {
+        echo '<h3 class="mt">What was sold on ' . dmy($from) . '</h3><div class="table-wrap"><table><thead><tr><th>Bill</th><th>Bill date</th><th>Customer</th><th>Item</th><th class="num">Pieces</th><th class="num">Sold ₹</th><th class="num">Profit ₹</th></tr></thead><tbody>';
+        foreach ($sod as $x) echo '<tr><td><a href="sale_view.php?id=' . $x['sale_id'] . '">' . e($x['invoice_no']) . '</a></td><td>' . dmy($x['sale_date']) . ($x['sale_date'] < $x['d'] ? ' <span class="badge badge-warn">added later</span>' : '')
+           . '</td><td>' . e($x['customer'] ?: 'Walk-in') . '</td><td>' . e($x['item']) . '</td><td class="num">' . (float)round($x['units'], 2) . '</td><td class="num">' . money($x['rev']) . '</td><td class="num">' . money($x['rev'] - $x['cost']) . '</td></tr>';
+        echo '</tbody></table></div>';
+    }
+    echo '<p class="muted">Counted on the day each item was really put on a bill — an item added on the 10th to a bill dated the 1st is the 10th\'s sale. A piece taken off a bill shows as minus on that day.'
+       . ' Value is the bill\'s price less its share of the bill discount; GST is not counted. Services count on the day the bill was entered. The Daily Sales report still goes by the bill date.</p>';
+}
+
 // ---------------- website visitors (daily unique) ----------------
 if ($r === 'web_visits') {
+    // people only; robots (Google, link previews, monitors) are counted apart and shown below
     $rows = all('SELECT visit_date d, COUNT(*) uniq_visitors, SUM(views) views FROM site_visits
-                 WHERE visit_date BETWEEN ? AND ? GROUP BY visit_date ORDER BY visit_date DESC', [$from, $to]);
+                 WHERE visit_date BETWEEN ? AND ?' . site_visits_people() . ' GROUP BY visit_date ORDER BY visit_date DESC', [$from, $to]);
+    $bots = row("SELECT COUNT(*) u, COALESCE(SUM(views),0) v FROM site_visits WHERE visit_date BETWEEN ? AND ? AND (visitor_hash LIKE 'x:%' OR visitor_hash LIKE 'u:%' OR views > 300)", [$from, $to]);
     $tu = array_sum(array_column($rows, 'uniq_visitors')); $tv = array_sum(array_column($rows, 'views'));
     if (empty($reportPdf)) {
         echo '<div class="grid-stats mb">';
         echo '<div class="stat"><div class="stat-label">👥 Unique Visitors (period)</div><div class="stat-value">' . $tu . '</div></div>';
         echo '<div class="stat"><div class="stat-label">👀 Page Views</div><div class="stat-value">' . $tv . '</div></div>';
-        $today = row('SELECT COUNT(*) u, COALESCE(SUM(views),0) v FROM site_visits WHERE visit_date = CURDATE()');
+        $today = row('SELECT COUNT(*) u, COALESCE(SUM(views),0) v FROM site_visits WHERE visit_date = CURDATE()' . site_visits_people());
         echo '<div class="stat s-ok"><div class="stat-label">📅 Today</div><div class="stat-value">' . (int)$today['u'] . ' <span style="font-size:13px;font-weight:500">visitors</span></div></div>';
         echo '</div>';
         if ($rows && function_exists('svg_line_chart')) {
@@ -957,6 +1009,9 @@ if ($r === 'web_visits') {
     foreach ($rows as $x) echo '<tr><td>' . dmy($x['d']) . '</td><td class="num">' . (int)$x['uniq_visitors'] . '</td><td class="num">' . (int)$x['views'] . '</td></tr>';
     if (!$rows) echo '<tr><td colspan="3" class="muted">No visits recorded in this period yet. (Counting starts once this update is live; staff logins are not counted.)</td></tr>';
     echo '</tbody></table></div>';
+    echo '<p class="muted" style="font-size:12.5px">Not counted above: ' . (int)$bots['v'] . ' page loads by robots and scrapers (Google, link previews, monitors, and pages downloaded without a real browser looking at them).'
+       . ' A visitor is counted only when a real browser shows the page for 2 seconds or more - the way Google Analytics counts.'
+       . (setting('visits_clean_from') !== '' ? ' Days before ' . dmy(setting('visits_clean_from')) . ' were counted the old way, with robots and background loads inside, so they look much bigger.' : '') . '</p>';
 }
 
 // ---------------- staff stock ----------------

@@ -48,7 +48,7 @@ function dmyt($dt) {
 function month_start($back = 0, $from = null) {
     $base = $from ? date('Y-m-01', strtotime($from)) : date('Y-m-01');
     $back = (int)$back;
-    return $back === 0 ? $base : date('Y-m-01', strtotime($base . ' -' . $back . ' months'));
+    return $back === 0 ? $base : date('Y-m-01', strtotime($base . sprintf(' %+d months', -$back)));   // -1 = next month; '--1 months' went back
 }
 /** Last day of that month. */
 function month_end($back = 0, $from = null) { return date('Y-m-t', strtotime(month_start($back, $from))); }
@@ -164,7 +164,7 @@ function secret_setting_keys() {
     return ['meta_wa_token', 'razorpay_key_secret', 'razorpay_webhook_secret', 'gemini_api_key',
             'gemini_api_key_paid', 'wa_api_key', 'tg_bot_token', 'ocr_api_key', 'google_cse_key',
             'smtp_pass', 'wa_session_id', 'backup_passphrase', 'vobiz_auth_token', 'vobiz_webhook_secret', 'cpanel_token',
-            'portal_secret', 'gdrive_client_secret', 'gdrive_refresh_token', 'shiprocket_password', 'shiprocket_token', 'imap_pass', 'upi_hook_secret', 'feeds_token', 'ak_earn_site_secret'];
+            'portal_secret', 'gdrive_client_secret', 'gdrive_refresh_token', 'shiprocket_password', 'shiprocket_token', 'imap_pass', 'upi_hook_secret', 'feeds_token', 'ak_earn_site_secret', 'turnstile_secret', 'meta_capi_token'];
 }
 function is_secret_setting($name) { return in_array($name, secret_setting_keys(), true); }
 
@@ -178,6 +178,81 @@ function shop_city() {
         if ($c === '' && !(function_exists('tenant_active') && tenant_active())) $c = 'Dwarka';
     }
     return $c;
+}
+/** Google site-verification codes (Merchant Center / Search Console), as saved in Settings → Online Store. */
+function site_verify_codes() {
+    $out = [];
+    foreach (preg_split('/[\s,]+/', (string)setting('google_site_verification', '')) as $c) if (preg_match('/^[A-Za-z0-9_-]{20,100}$/', $c)) $out[] = $c;
+    return array_slice(array_unique($out), 0, 5);
+}
+/** Courier delivery to all of India (Settings → Online Store): on/off, the charge per order, the return days. */
+function store_ship_india() { return setting('store_ship_india', '0') === '1'; }
+function store_ship_charge() { return max(0, round((float)setting('store_ship_charge', '0'), 2)); }
+/** PIN codes with free home delivery (Settings → Online Store). The owner's own shop starts with Dwarka, 361335; another shop on the platform with none. */
+function store_free_pins($text = null) {
+    preg_match_all('/(?<!\d)[1-9]\d{5}(?!\d)/', (string)($text ?? setting('store_free_pins', function_exists('tenant_active') && tenant_active() ? '' : '361335')), $m);
+    return array_slice(array_values(array_unique($m[0])), 0, 100);
+}
+/** The charge in words: "Rs 99.00 per order, free for PIN code 361335". */
+function store_ship_rule() {
+    if (($ch = store_ship_charge()) <= 0) return 'free delivery';
+    $free = store_free_pins();
+    return 'Rs ' . money($ch) . ' per order' . ($free ? ', free for PIN code' . (count($free) > 1 ? 's ' : ' ') . implode(', ', $free) : '');
+}
+function store_return_days() { return max(0, min(90, (int)setting('store_return_days', '0'))); }
+/** Opening hours as typed in Settings ("Mo-Sa 09:00-20:00; Su 10:00-13:00"). The owner's own
+ *  shop starts with the hours its other sites (akdwk.in, akcomputerindia.in) publish. */
+function store_hours_raw() {
+    $h = trim((string)setting('store_hours', ''));
+    return $h !== '' ? $h : (function_exists('tenant_active') && tenant_active() ? '' : 'Mo-Sa 09:00-20:00');
+}
+/** [[days[], open, close], ...] read from store_hours_raw(). */
+function store_hours_rules() {
+    $all = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']; $out = [];
+    foreach (array_filter(array_map('trim', explode(';', store_hours_raw()))) as $rule) {
+        if (!preg_match('/^([A-Za-z,-]+)\s+(\d{2}:\d{2})-(\d{2}:\d{2})$/', $rule, $m)) continue;
+        $days = [];
+        foreach (explode(',', $m[1]) as $part) {
+            $ab = explode('-', $part); $i = array_search($ab[0], $all, true); $j = array_search($ab[1] ?? $ab[0], $all, true);
+            if ($i === false || $j === false) continue;
+            for ($k = $i; ; $k = ($k + 1) % 7) { $days[] = $all[$k]; if ($k === $j) break; }
+        }
+        if ($days) $out[] = [array_values(array_unique($days)), $m[2], $m[3]];
+    }
+    return $out;
+}
+/** "Monday to Saturday, 9:00 AM - 8:00 PM" for people. */
+function store_hours_text() {
+    $names = ['Mo' => 'Monday', 'Tu' => 'Tuesday', 'We' => 'Wednesday', 'Th' => 'Thursday', 'Fr' => 'Friday', 'Sa' => 'Saturday', 'Su' => 'Sunday'];
+    $t = fn($x) => date('g:i A', strtotime($x));
+    $parts = [];
+    foreach (store_hours_rules() as [$d, $o, $c]) {
+        $parts[] = (count($d) > 2 ? $names[$d[0]] . ' to ' . $names[end($d)] : implode(' and ', array_map(fn($x) => $names[$x], $d))) . ', ' . $t($o) . ' – ' . $t($c);
+    }
+    return implode('; ', $parts);
+}
+/** The shop's PIN code: Settings, else the one written in its address. */
+function store_pincode() {
+    $p = trim((string)setting('store_pincode', ''));
+    if ($p !== '') return $p;
+    try { $a = (string)val('SELECT address FROM companies WHERE is_active = 1 ORDER BY id LIMIT 1'); } catch (Exception $e) { $a = ''; }
+    if (preg_match('/(?<!\d)[1-9]\d{5}(?!\d)/', $a, $m)) return $m[0];
+    return function_exists('tenant_active') && tenant_active() ? '' : '361335';
+}
+/** A phone number written for Google: "+919978123146". */
+function phone_e164($ph) {
+    $d = preg_replace('/\D/', '', (string)$ph);
+    if (strlen($d) === 11 && $d[0] === '0') $d = substr($d, 1);
+    if (strlen($d) === 10) return '+91' . $d;
+    if (strlen($d) === 12 && strpos($d, '91') === 0) return '+' . $d;
+    return $d !== '' ? '+' . ltrim($d, '+') : '';
+}
+/** One sentence on where the shop delivers, for the product page, the FAQ and the policy page. */
+function store_delivery_line($city = null) {
+    $city = $city ?: (shop_city() ?: 'our town');
+    if (!store_ship_india()) return "We deliver in $city and nearby, or keep it ready for pickup at the shop.";
+    return 'We deliver all over India by courier (' . (store_ship_charge() > 0 ? 'courier charge ' : '') . store_ship_rule()
+         . "), deliver locally in $city, or keep it ready for pickup at the shop.";
 }
 /** "Dwarka, Gujarat" - the town and state, for pages and messages. */
 function shop_place() {
@@ -780,9 +855,45 @@ function bank_account_balance($bankId) {
       FROM bank_accounts b WHERE b.id = ?", [$bid]);
 }
 
+/** Everything that took money OUT of one bank account between two dates -
+ *  expenses, payments to parties, cash withdrawn / transfers - newest first, in
+ *  the shape of the expense list, so it can be checked against the bank's own
+ *  statement. The same entries bank_account_balance() takes off. */
+function bank_out_rows($bankId, $from, $to, $limit = 0) {
+    $b = (int)$bankId;
+    return all("SELECT z.*, u.name by_name FROM (
+        SELECT 'expense' kind, id, exp_date, category, amount, mode, bank_account_id, notes, created_by, created_at, NULL ref_type, NULL ref_id, NULL party_id
+          FROM expenses WHERE bank_account_id = $b AND exp_date BETWEEN ? AND ?
+        UNION ALL
+        SELECT 'payment', p.id, p.pay_date, IF(pt.name IS NULL, 'Payment out', CONCAT('Paid to ', pt.name)), p.amount, p.mode, p.bank_account_id, p.notes, p.created_by, p.created_at, p.ref_type, p.ref_id, p.party_id
+          FROM payments p LEFT JOIN parties pt ON pt.id = p.party_id
+         WHERE p.bank_account_id = $b AND p.direction = 'out' AND p.pay_date BETWEEN ? AND ?
+        UNION ALL
+        SELECT 'transfer', t.id, t.txn_date, CASE t.txn_type WHEN 'bank_to_cash' THEN 'Cash withdrawn' WHEN 'bank_to_bank' THEN CONCAT('Transfer to ', COALESCE(tb.account_name, 'bank')) ELSE 'Balance adjusted (less)' END,
+               t.amount, 'transfer', $b, t.notes, t.created_by, t.created_at, NULL, NULL, NULL
+          FROM money_transfers t LEFT JOIN bank_accounts tb ON tb.id = t.to_bank_id
+         WHERE t.status = 'done' AND t.txn_date BETWEEN ? AND ?
+           AND ((t.from_bank_id = $b AND t.txn_type IN ('bank_to_cash','bank_to_bank')) OR (t.to_bank_id = $b AND t.txn_type = 'bank_adjust' AND t.adjust_dir = 'reduce'))
+      ) z LEFT JOIN users u ON u.id = z.created_by ORDER BY z.exp_date DESC, z.created_at DESC, z.id DESC" . ($limit ? ' LIMIT ' . (int)$limit : ''),
+      [$from, $to, $from, $to, $from, $to]);
+}
+
 /** Unpaid amount on walk-in bills (no party attached) - can't be collected
  *  via Payment-In (there's no party to pick); shown separately so totals
  *  stay honest instead of silently disagreeing across pages. */
+/** The name printed on a bill: the party's CURRENT name when the bill has a
+ *  party (so renaming or merging a party fixes all its bills), else the name
+ *  typed on the walk-in bill. */
+function bill_name(array $sale) {
+    return (!empty($sale['party_id']) && !empty($sale['party_name']) ? $sale['party_name'] : '') ?: ($sale['customer_name'] ?? '') ?: 'Walk-in Customer';
+}
+
+/** The bill's own note, small at the very bottom (the shop's reference, not the customer's name). */
+function bill_foot_note(array $sale) {
+    $n = trim(preg_replace('/\s+/', ' ', (string)($sale['notes'] ?? '')));
+    return $n === '' ? '' : '  |  ' . mb_substr($n, 0, 70);
+}
+
 function walkin_due() {
     return (float)val("SELECT COALESCE(SUM(total - paid), 0) FROM sales WHERE party_id IS NULL AND status <> 'paid' AND is_cancelled = 0");
 }
@@ -917,14 +1028,41 @@ function cat_icon($name) {
 }
 /** Counts one row per visitor per day (guests only; staff browsing the shop's
  *  own site would inflate the numbers). The hash holds no personal data. */
-function site_visit_track($page = '') {
-    if (current_user()) return;
-    $vh = substr(sha1(($_SERVER['REMOTE_ADDR'] ?? '') . '|' . ($_SERVER['HTTP_USER_AGENT'] ?? '')), 0, 40);
-    try {
-        q('INSERT INTO site_visits (visit_date, visitor_hash, views) VALUES (CURDATE(), ?, 1)
-           ON DUPLICATE KEY UPDATE views = views + 1', [$vh]);
-    } catch (Exception $e) { /* table not migrated yet - never break the public site */ }
+function site_visit_track($page = '', $staff = null) {
+    if ($staff ?? current_user()) return;   // staff are never counted ($staff = false only in the tests)
+    // a page load alone no longer counts as a visitor: scrapers rotate their address on
+    // every request and pretend to be a browser (120,000 "visitors" a day). People are
+    // counted by the browser itself (visit.php, sent by store.js after 2 seconds on the
+    // page); here only a day total of page loads is kept: robots by name, the rest unconfirmed
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET' || isset($_GET['index']) || isset($_GET['do'])
+        || !empty($_SERVER['HTTP_X_REQUESTED_WITH']) || preg_match('/prefetch|prerender/i', ($_SERVER['HTTP_SEC_PURPOSE'] ?? '') . ($_SERVER['HTTP_PURPOSE'] ?? ''))
+        || in_array($_SERVER['HTTP_SEC_FETCH_DEST'] ?? 'document', ['empty', 'script', 'image', 'style'], true)) return;
+    $row = site_visit_is_bot((string)($_SERVER['HTTP_USER_AGENT'] ?? '')) ? 'x:all' : 'u:all';
+    try { q('INSERT INTO site_visits (visit_date, visitor_hash, views) VALUES (CURDATE(), ?, 1) ON DUPLICATE KEY UPDATE views = views + 1', [$row]); }
+    catch (Exception $e) { /* table not migrated yet - never break the public site */ }
 }
+/** One page seen by a person, reported by their browser (visit.php). $vid = the browser's own random id. */
+function site_visit_record($vid, $staff = null) {
+    if ($staff ?? current_user()) return false;
+    $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+    if (site_visit_is_bot($ua)) return false;
+    $vid = preg_match('/^[a-f0-9]{16,40}$/', (string)$vid) ? $vid : (($_SERVER['REMOTE_ADDR'] ?? '') . '|' . $ua);
+    try { q('INSERT INTO site_visits (visit_date, visitor_hash, views) VALUES (CURDATE(), ?, 1) ON DUPLICATE KEY UPDATE views = views + 1', [substr(sha1('v|' . $vid), 0, 38)]); return true; }
+    catch (Exception $e) { return false; }
+}
+/** The day's token the page hands to its browser, so visit.php only takes reports from our own pages. */
+function site_visit_token($day = null) {
+    $k = setting('visit_secret'); if ($k === '') { $k = bin2hex(random_bytes(16)); set_setting('visit_secret', $k); }
+    return substr(hash_hmac('sha256', $day ?? date('Y-m-d'), $k), 0, 20);
+}
+
+/** A robot, not a person: search engines, link previews (WhatsApp, Facebook), uptime monitors, scripts, headless browsers. */
+function site_visit_is_bot($ua) {
+    return trim($ua) === '' || (bool)preg_match('/bot\b|bot\/|crawl|spider|slurp|mediapartners|bingpreview|facebookexternalhit|facebot|whatsapp|telegram|twitterbot|linkedin|skype|discord|pinterest|'
+        . 'headless|lighthouse|pagespeed|gtmetrix|pingdom|uptime|monitor|statuscake|curl|wget|python|java\/|go-http|okhttp|axios|node-fetch|httpclient|libwww|scrapy|semrush|ahrefs|mj12|dotbot|petal|yandex|baidu|sogou|bytespider|gptbot|claude|ccbot|amazonbot|applebot|duckduck|linkcheck|validator|preview/i', $ua);
+}
+/** SQL: only visits by people (robots are stored with an "x:" mark). */
+function site_visits_people() { return " AND visitor_hash NOT LIKE 'x:%' AND visitor_hash NOT LIKE 'u:%' AND views <= 300"; }   // no person opens 300+ pages in a day: that is a script with a browser's name
 
 /** Resolve a posted payment_mode code to [payment_method_id|null, bank_account_id|null].
  *  The bank id is kept ONLY for bank-type modes (falling back to the default
@@ -2257,6 +2395,9 @@ function report_schedule_build_message($s) {
     $locJoin = $s['location_id'] ? ' AND s.location_id = ' . (int)$s['location_id'] : '';
     $today = today();
     switch ($s['report_key']) {
+        case 'day_full':
+            require_once __DIR__ . '/day_report.php';
+            return day_report_message($today, $s['location_id'] ?: null);
         case 'daily':
             $t = row("SELECT COUNT(*) c, COALESCE(SUM(total),0) tot FROM sales WHERE is_cancelled = 0 AND sale_date = ?$locJoin", [$today]);
             $y = row("SELECT COUNT(*) c, COALESCE(SUM(total),0) tot FROM sales WHERE is_cancelled = 0 AND sale_date = DATE_SUB(?, INTERVAL 1 DAY)$locJoin", [$today]);
@@ -2408,6 +2549,22 @@ function mobile10($m) {
 
 /** The party already saved under this mobile, however either was typed.
  *  Active parties first, then the one with the most bills. null if none. */
+/** A credit bill typed with only a NAME (no mobile, no party picked) used to stay a
+ *  "walk-in" bill - its due then showed on no party and never under You'll Get.
+ *  The same name finds that party again (one match only), else a new party is made. */
+function party_for_name($name) {
+    $n = trim(preg_replace('/\s+/', ' ', (string)$name));
+    if ($n === '' || preg_match('/^walk[\s-]*in/i', $n)) return null;
+    $hit = all('SELECT id, is_active FROM parties WHERE LOWER(TRIM(name)) = LOWER(?) ORDER BY is_active DESC, id LIMIT 2', [$n]);
+    if (count($hit) === 1) {
+        if (!(int)$hit[0]['is_active']) q('UPDATE parties SET is_active = 1 WHERE id = ?', [(int)$hit[0]['id']]);
+        return (int)$hit[0]['id'];
+    }
+    if (count($hit) > 1) return (int)$hit[0]['id'];   // several with this name: the active, oldest one
+    q("INSERT INTO parties (name, type, mobile, credit_days, opening_balance, is_active) VALUES (?, 'customer', '', 0, 0, 1)", [mb_substr($n, 0, 120)]);
+    return (int)insert_id();
+}
+
 function party_by_mobile($m) {
     $m10 = mobile10($m);
     if (strlen($m10) !== 10) return null;

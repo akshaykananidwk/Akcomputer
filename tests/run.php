@@ -15,11 +15,15 @@ require_once __DIR__ . '/lib.php';
 echo "\n\033[1mAK Computer — regression suite\033[0m\n";
 echo str_repeat('─', 58) . "\n";
 
+// one real order through api.php, as the phone app sends it - in its own process, because the API ends with exit
+$runApp = fn(...$a) => json_decode((string)strstr((string)shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/app_order.php') . ' ' . implode(' ', array_map('escapeshellarg', $a)) . ' 2>&1'), '{"app_order"'), true) ?: [];
+$APP_ORDER = ['alert' => $runApp('worder', '99781 23146'), 'none' => $runApp('worder', ''), 'catalog' => $runApp('catalog', '99781 23146')];
+
 $pdo = db();
 $pdo->beginTransaction();
 
 try {
-    foreach (['money', 'payments', 'stock', 'permissions', 'health', 'settlement', 'dashboard', 'customer', 'purchase', 'ai', 'market', 'campaign', 'forecast', 'scaling', 'reports', 'api', 'voice', 'wa_buttons', 'tenant', 'biz', 'ui', 'hr', 'books', 'security2', 'connect', 'mail', 'accounting_audit', 'paylink', 'ledger', 'item_limits', 'attendance_rules', 'category_plan', 'expense_ai', 'party_merge', 'mobile_first', 'items_list', 'credit_card', 'ak_earn'] as $suite) {
+    foreach (['money', 'payments', 'stock', 'permissions', 'health', 'settlement', 'dashboard', 'customer', 'purchase', 'ai', 'market', 'campaign', 'forecast', 'scaling', 'reports', 'api', 'voice', 'wa_buttons', 'tenant', 'biz', 'ui', 'hr', 'books', 'security2', 'connect', 'mail', 'accounting_audit', 'paylink', 'ledger', 'item_limits', 'attendance_rules', 'category_plan', 'expense_ai', 'party_merge', 'mobile_first', 'items_list', 'credit_card', 'ak_earn', 'serial_optional', 'sold_on_day', 'store', 'store_account', 'item_content', 'item_names', 'blog', 'captcha', 'launch', 'site_visits', 'bank_fixes', 'seo_audit'] as $suite) {
         require __DIR__ . '/test_' . $suite . '.php';
     }
 } catch (Throwable $e) {

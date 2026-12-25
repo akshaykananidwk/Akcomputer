@@ -12,6 +12,16 @@
 //         perm === null means "anybody logged in".
 // ---------------------------------------------------------------------------
 function nav_menu() {
+if (function_exists('is_super_admin') && is_super_admin()) return [
+    ['link', 'platform.php?tab=shops', 'users', 'My customers (shops)', null],
+    ['link', 'platform.php?tab=shops&new=1', 'box', 'New shop', null],
+    ['link', 'platform.php?tab=plans', 'card', 'Plans', null],
+    ['link', 'platform.php?tab=resellers', 'handshake', 'Resellers', null],
+    ['link', 'platform.php?tab=payments', 'wallet', 'Payments', null],
+    ['link', 'platform.php?tab=tickets', 'bell', 'Questions', null],
+    ['link', 'platform.php?tab=settings', 'gear', 'Platform settings', null],
+    ['link', 'my_account.php', 'gear', 'My account & password', null],
+];
 // Menu: link => [href, icon, label, perm]
 // group => [id, icon, label, items[]] ; item = [href, label, perm, plus_href, plus_perm]
 return simple_filter_menu(plan_filter_menu([
@@ -34,6 +44,9 @@ return simple_filter_menu(plan_filter_menu([
         ['barcode_labels.php', 'Barcode Label Printing', 'items.view', null, null],
         ['ai_enrich.php', 'AI Auto-Fill (Photo/Desc)', 'items.edit', null, null],
         ['categories_arrange.php', 'Arrange Categories (Shop style)', 'items.edit', null, null],
+        ['item_names.php', 'Clear Product Names', 'items.edit', null, null],
+        ['products_content.php', 'Product Descriptions & SEO', 'items.edit', null, null],
+        ['products_check.php', 'Products to Fix (photo, price, barcode)', 'items.edit', null, null],
         ['ai_categorize.php', 'AI Categories (Auto-sort)', 'items.edit', null, null],
         ['batches.php', 'Batch / Expiry Tracking', 'batches.view', 'batches.php?action=new', 'batches.add'],
     ]],
@@ -57,6 +70,7 @@ return simple_filter_menu(plan_filter_menu([
         ['mail_bills.php', '📧 Bills by e-mail', 'purchases.add', null, null],
         ['purchase_intel.php', '🛒 What to buy (Purchase Intelligence)', 'purchases.view', null, null],
         ['purchase_scan.php', 'Scan Bill (OCR)', 'purchases.add', null, null],
+        ['purchase_paste.php', 'Paste Bill Lines', 'purchases.add', null, null],
         ['purchase_return.php', 'Purchase Return', 'purchase_return.view', 'purchase_return.php?action=new', 'purchase_return.add'],
     ]],
     ['link', 'expenses.php', 'wallet', 'Expenses', 'expenses.view'],
@@ -64,6 +78,7 @@ return simple_filter_menu(plan_filter_menu([
         ['cash_bank.php', 'Cash & Bank Overview', null, null, null],
         ['upi.php', '📲 UPI received (from the shop phone)', 'payments.add', null, null],
         ['bank_import.php', '🏦 Bank statement import', 'accounting.view', null, null],
+        ['bank_fixes.php', '🏦 Bank check: Oct–Dec 2026', 'cashbank.adjust', null, null],
         ['day_close.php', '🌙 Day closing', 'dayclose.view', null, null],
         ['cheques.php', '🧾 Cheque register', 'cheques.view', null, null],
         ['my_collections.php', '🏃 Today collections (mobile)', 'payments.view', null, null],
@@ -144,7 +159,7 @@ return simple_filter_menu(plan_filter_menu([
         // the platform: the owner sees every shop; a shop sees its own plan
         ...(function_exists('tenant_active') && tenant_active()
             ? [['my_plan.php', '💳 My plan & usage', '*', null, null]]
-            : [['platform.php', '🌐 Shops on this software', '*', null, null]]),
+            : (function_exists('can_platform') && can_platform() ? [['platform.php', (super_admin_exists() ? '👑 Super Admin: all shops' : '👑 Create Super Admin (platform)'), '*', null, null]] : [])),
     ]],
     ['link', 'recycle.php', 'archive', 'Recycle bin', 'settings.edit'],
     ['link', 'connections.php', 'link', 'Connections (Sheets, UPI, courier…)', 'settings.edit'],

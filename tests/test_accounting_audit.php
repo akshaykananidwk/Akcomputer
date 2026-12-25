@@ -116,3 +116,53 @@ $_POST = [];
 $src2 = file_get_contents(__DIR__ . '/../includes/accounting_check_entries.php');
 t_ok('the entry-by-entry screen has no form and writes nothing', stripos($src2, '<form') === false && !preg_match('/\b(INSERT|UPDATE|DELETE)\b|\bq\(/', $src2));
 t_ok('unencrypted keys are listed by name only, never their value', strpos($src, "\$o['plain_keys'][] = \$k;") !== false);
+
+t_group('A credit bill typed with only a name lands on a ledger (the owner\'s "not in You\'ll Get" case)');
+$_POST = ['company_id' => $co, 'location_id' => $loc, 'customer_name' => 'NameOnly Temple ZZ', 'customer_mobile' => '', 'sale_date' => '2026-02-07', 'payment_mode' => 'credit', 'paid' => 0,
+          'row_n' => [1], 'item_id' => [$ib], 'qty' => [1], 'price' => [500], 'tax_rate' => [0]];
+$nb = sale_save_form($u0);
+$npid = (int)val('SELECT party_id FROM sales WHERE id = ?', [$nb['id']]);
+t_ok('the udhar bill gets a party of that name', $npid && val('SELECT name FROM parties WHERE id = ?', [$npid]) === 'NameOnly Temple ZZ');
+t_ok('...so it is counted under You\'ll Get', party_balance($npid) > 0.009);
+$_POST['sale_date'] = '2026-02-08';
+$nb2 = sale_save_form($u0);
+t_eq('the same name next time finds the same party, not a second one', (int)val('SELECT party_id FROM sales WHERE id = ?', [$nb2['id']]), $npid, 0);
+$_POST = ['company_id' => $co, 'location_id' => $loc, 'customer_name' => 'Cash Walker ZZ', 'customer_mobile' => '', 'sale_date' => '2026-02-07', 'payment_mode' => 'cash', 'paid' => 500,
+          'row_n' => [1], 'item_id' => [$ib], 'qty' => [1], 'price' => [500], 'tax_rate' => [0]];
+$cb = sale_save_form($u0);
+t_ok('a fully paid walk-in bill stays walk-in (no party clutter)', !val('SELECT party_id FROM sales WHERE id = ?', [$cb['id']]));
+t_ok('"Walk-in" itself is never made into a party', party_for_name('Walk-in Customer') === null && party_for_name('  ') === null);
+$pp = file_get_contents(__DIR__ . '/../parties.php');
+t_ok('You\'ll Get lists the unpaid bills it cannot count, with a button to put one on a party', strpos($pp, "post('do') === 'walkin_to_party'") !== false && strpos($pp, 'not in this list') !== false);
+t_ok('...the button moves that bill\'s own payments with it and checks the period lock', strpos($pp, "UPDATE payments SET party_id = ? WHERE ref_type = 'sale' AND ref_id = ? AND party_id IS NULL") !== false && strpos($pp, "is_period_locked(\$sv['sale_date'])") !== false);
+$_POST = [];
+
+t_group('A bill shown Due whose money came in as a free advance (the owner\'s INV-00443 / 00547 case)');
+q("INSERT INTO parties (name, type, mobile) VALUES ('Advance ZZ', 'customer', '')"); $ap = insert_id();
+$as = t_sale($ap, 900, 0);
+q("INSERT INTO payments (party_id, direction, amount, mode, pay_date, created_by, on_account) VALUES (?, 'in', 900, 'cash', CURDATE(), 1, 1)", [$ap]);
+require_once __DIR__ . '/../includes/paylink.php';
+t_eq('the party\'s ledger is square', party_balance($ap), 0);
+t_eq('...and the free money is found for that bill', paylink_bill('sale', $as)['free_total'], 900);
+paylink_link((int)val('SELECT id FROM payments WHERE party_id = ?', [$ap]), $as, 900);
+t_eq('linking it marks the bill paid', (float)val('SELECT paid FROM sales WHERE id = ?', [$as]), 900);
+t_eq('...and the balance is still the same (nothing counted twice)', party_balance($ap), 0);
+t_ok('You\'ll Get offers the Link payment button for such a bill', strpos(file_get_contents(__DIR__ . '/../parties.php'), "post('do') === 'link_advance' && can('payments.add')") !== false);
+
+t_group('A bill with two numbers (or a typo) in the mobile box still saves (the owner\'s "Data too long for column mobile" error)');
+$_POST = ['company_id' => $co, 'location_id' => $loc, 'customer_name' => 'Two Numbers ZZ', 'customer_mobile' => '95373 35656 / 98765 43210 office', 'sale_date' => '2026-02-09', 'payment_mode' => 'credit', 'paid' => 0,
+          'row_n' => [1], 'item_id' => [$ib], 'qty' => [1], 'price' => [500], 'tax_rate' => [0]];
+$tn = null; try { $tn = sale_save_form($u0); } catch (Throwable $e) { $tn = null; }
+t_ok('the bill is saved', $tn && !empty($tn['id']));
+t_ok('...on a party of that name (it is udhar)', $tn && val('SELECT p.name FROM sales s JOIN parties p ON p.id = s.party_id WHERE s.id = ?', [$tn['id']]) === 'Two Numbers ZZ');
+t_ok('the edit screen has the same guard', substr_count(file_get_contents(__DIR__ . '/../sales.php'), "strlen(\$custMobile) === 10 && ctype_digit(\$custMobile)") === 1);
+$_POST = [];
+
+t_group('A bill whose own linked payment covers it but its "paid" figure went stale (the owner\'s INV-26-00057 case)');
+q("INSERT INTO parties (name, type, mobile) VALUES ('Stale Paid ZZ', 'customer', '')"); $sp = insert_id();
+$ss = t_sale($sp, 26000, 22000.20);
+q("INSERT INTO payments (party_id, direction, amount, mode, pay_date, created_by, ref_type, ref_id) VALUES (?, 'in', 26000, 'credit', CURDATE(), 1, 'sale', ?)", [$sp, $ss]);
+$pbs = paylink_bill('sale', $ss);
+t_eq('the ledger is square', party_balance($sp), 0);
+t_eq('...and the payments linked to the bill are found in full', $pbs['linked'], 26000);
+t_ok('You\'ll Get offers Correct paid for it, with the period lock checked', strpos(file_get_contents(__DIR__ . '/../parties.php'), "post('do') === 'fix_paid' && can('sales.edit')") !== false && strpos(file_get_contents(__DIR__ . '/../parties.php'), "min(money_r(\$b['total']), money_r(\$pb['linked']))") !== false);

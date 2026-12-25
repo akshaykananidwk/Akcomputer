@@ -1309,3 +1309,16 @@ t_ok('...and only someone who may see cost can set the purchase price', strpos($
 t_ok('the app can change only a short list of settings, with settings.edit', strpos($apiSrc, "api_require('settings.edit');") !== false
      && strpos($apiSrc, 'foreach (API_SETTINGS as $k)') !== false);
 t_ok('...and none of them is a secret or a key', !array_filter(API_SETTINGS, fn($k) => preg_match('/key|secret|pass|token/', $k)));
+
+t_group('App API — an order from the app alerts the shop on WhatsApp');
+$ao = $APP_ORDER['alert']; $msg = $ao['sent'][0]['json']['message'] ?? json_encode($ao['sent'][0]['json'] ?? '', JSON_UNESCAPED_UNICODE);
+t_eq('the order is taken', [$ao['code'] ?? 0, isset($ao['reply']['order_no'])], [201, true]);
+t_eq('one WhatsApp goes out, to the number in Settings (wa_shop_number)', [count($ao['sent'] ?? []), strpos(json_encode($ao['sent'] ?? []), '919978123146') !== false], [1, true]);
+foreach (['the order number' => $ao['reply']['order_no'] ?? '?', 'the customer' => 'App Customer', 'the mobile' => '9812345678', 'the address with its PIN code' => '12 Street, Rajkot, 360001',
+          'the item' => 'T-App Camera x2 = ₹900.00', 'that it is from the app' => 'Mobile app'] as $what => $txt) t_ok("...with $what", strpos($msg, $txt) !== false, $msg);
+t_ok('...and no {word} left unfilled', !preg_match('/\{[a-z_]+\}/', $msg), $msg);
+t_eq('no number in Settings: the order is still taken, nothing is sent', [$APP_ORDER['none']['code'] ?? 0, $APP_ORDER['none']['sent'] ?? null], [201, []]);
+t_eq('the catalogue tells the app the same number', $APP_ORDER['catalog']['reply']['whatsapp'] ?? null, '919978123146');
+t_ok('nothing reads the two names that no form saves', !preg_match("/setting\('(shop_whatsapp|shop_mobile)'/", $src . file_get_contents(__DIR__ . '/../includes/api_auth.php')) && !array_intersect(['shop_whatsapp', 'shop_mobile'], API_SETTINGS));
+t_eq('the app\'s own box for it saves the real setting', api_settings_in(['app_name' => 'X', 'shop_whatsapp' => ' 9978123146 '])['wa_shop_number'], ' 9978123146 ');
+t_eq('...an empty box never wipes the number', [array_key_exists('wa_shop_number', api_settings_in(['app_name' => 'X', 'shop_whatsapp' => ''])), array_key_exists('wa_shop_number', api_settings_in(['app_name' => 'X']))], [false, false]);

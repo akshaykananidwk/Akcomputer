@@ -487,6 +487,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'save_store') {
     foreach (['store_announce', 'store_banners', 'store_faqs', 'store_testimonials', 'store_deal_ends'] as $k) set_setting($k, trim(post($k)));
     set_setting('store_deal_item', (string)(int)post('store_deal_item'));
     set_setting('store_show_qty', post('store_show_qty') ? '1' : '0');
+    set_setting('store_areas', mb_substr(trim(strip_tags((string)post('store_areas'))), 0, 600));   // nearby towns served, shown on the service pages
+    // Google verification: the code alone or the whole <meta> tag may be pasted; only the codes are kept
+    preg_match_all('/[A-Za-z0-9_-]{20,100}/', preg_replace('/google-site-verification/i', ' ', (string)post('google_site_verification')), $gsv);
+    set_setting('google_site_verification', implode(' ', array_slice(array_unique($gsv[0]), 0, 5)));
+    set_setting('store_ship_india', post('store_ship_india') ? '1' : '0');                           // courier to all of India
+    set_setting('store_ship_charge', (string)max(0, min(5000, round((float)post('store_ship_charge'), 2))));
+    $pins = store_free_pins(post('store_free_pins')); set_setting('store_free_pins', implode(', ', $pins));   // home delivery is free there
+    if ($bad = array_diff(preg_split('/[\s,;]+/', trim((string)post('store_free_pins')), -1, PREG_SPLIT_NO_EMPTY), $pins)) flash('Not a 6-digit PIN code, so it was not saved: ' . mb_substr(implode(', ', $bad), 0, 120), 'error');
+    set_setting('store_return_days', (string)max(0, min(90, (int)post('store_return_days'))));
+    // shop facts for Google (Search Console, Maps, AI answers): the same on every page and every listing
+    $hrs = trim(preg_replace('/\s+/', ' ', (string)post('store_hours')));
+    set_setting('store_hours', preg_match('/^((Mo|Tu|We|Th|Fr|Sa|Su)(-(Mo|Tu|We|Th|Fr|Sa|Su))?(,(Mo|Tu|We|Th|Fr|Sa|Su)(-(Mo|Tu|We|Th|Fr|Sa|Su))?)* \d{2}:\d{2}-\d{2}:\d{2}(; )?)+$/', $hrs) ? $hrs : setting('store_hours', ''));
+    if ($hrs !== '' && setting('store_hours') !== $hrs) flash('Opening hours look like "Mo-Sa 09:00-20:00" (several separated by "; ") — they were not saved.', 'error');
+    set_setting('store_pincode', preg_match('/^[1-9]\d{5}$/', trim((string)post('store_pincode'))) ? trim((string)post('store_pincode')) : '');
+    $geo = preg_replace('/\s+/', '', (string)post('store_geo'));
+    set_setting('store_geo', preg_match('/^-?\d{1,2}\.\d{3,8},-?\d{1,3}\.\d{3,8}$/', $geo) ? $geo : '');
+    $links = []; foreach (preg_split('/[\s,]+/', (string)post('store_same_as'), -1, PREG_SPLIT_NO_EMPTY) as $u) if (preg_match('#^https://[^\s"<>]+$#i', $u)) $links[] = $u;
+    set_setting('store_same_as', implode("\n", array_slice(array_unique($links), 0, 10)));
+    set_setting('store_map_url', preg_match('#^https://[^\s"<>]+$#i', trim((string)post('store_map_url'))) ? trim((string)post('store_map_url')) : '');
+    set_setting('store_review_url', preg_match('#^https://[^\s"<>]+$#i', trim((string)post('store_review_url'))) ? trim((string)post('store_review_url')) : '');
+    $fy = (int)post('store_founded'); set_setting('store_founded', $fy >= 1950 && $fy <= (int)date('Y') ? (string)$fy : '');
+    set_setting('store_owner', mb_substr(trim(strip_tags((string)post('store_owner'))), 0, 120));
+    set_setting('store_about', mb_substr(trim(strip_tags((string)post('store_about'))), 0, 2000));
+    set_setting('store_blog_index', post('store_blog_index') ? '1' : '0');
+    // Google Analytics 4 (loads only after the visitor accepts cookies) and Cloudflare Turnstile
+    $ga = strtoupper(trim((string)post('ga4_id')));
+    set_setting('ga4_id', preg_match('/^G-[A-Z0-9]{4,16}$/', $ga) ? $ga : '');
+    if ($ga !== '' && !preg_match('/^G-[A-Z0-9]{4,16}$/', $ga)) flash('The Google Analytics ID looks like G-XXXXXXXXXX — it was not saved.', 'error');
+    // Meta Pixel, Google Ads and the Meta Conversions API token (includes/store_track.php; an empty box = that one is off)
+    require_once __DIR__ . '/includes/store_track.php';
+    [$trk, $trkBad] = store_track_clean($_POST);
+    foreach ($trk as $k => $v) set_setting($k, $v);
+    foreach ($trkBad as $m) flash($m, 'error');
+    set_setting('turnstile_site_key', preg_replace('/[^\w-]/', '', trim((string)post('turnstile_site_key'))));
+    if (trim((string)post('turnstile_secret')) !== '') set_setting('turnstile_secret', trim((string)post('turnstile_secret')));   // kept encrypted; empty = keep the saved one
+    if (post('turnstile_clear')) { set_setting('turnstile_site_key', ''); set_setting('turnstile_secret', ''); }
     log_activity('settings_save', 'store design');
     flash('Store design saved — live on the website at once.');
     redirect('settings.php?cat=store');
@@ -516,7 +552,7 @@ $categories = [
     'whatsapp'  => ['💬', 'WhatsApp', 'API connection, templates, test send',
         'WhatsApp API|gateway|Meta Cloud API|access token|phone number id|webhook|message templates|test send|auto reply keywords'],
     'store'     => ['🛍️', 'Online Store Design', 'Banners, Deal of the Day, FAQ, testimonials',
-        'online store|shop banners|deal of the day|FAQ|testimonials|home page'],
+        'online store|shop banners|deal of the day|FAQ|testimonials|home page|Google Analytics|Google Ads conversion|Meta Pixel|Facebook pixel|Conversions API|ads tracking'],
     'invoice'   => ['🎨', 'Invoice / Bill', 'Design, Google review, online payment',
         'invoice design|bill layout|terms and conditions|Google review link|online payment|UPI QR'],
     'reminders' => ['⏰', 'Reminders', 'Auto overdue payment reminders',
@@ -1190,6 +1226,12 @@ if ($metaNum !== '' && $gwNum !== '' && substr($metaNum, -10) !== substr($gwNum,
 
 <?php if ($cat === 'store'): ?>
 <div class="card">
+  <h3>🛒 Google Merchant Center feed (free product listings on Google)</h3>
+  <?php if (setting('catalog_feed_key', '') === '') set_setting('catalog_feed_key', bin2hex(random_bytes(10))); ?>
+  <p class="muted">Every website product that has a photo and a price, in Google's format. In <strong>Google Merchant Center → Products → Feeds → Scheduled fetch</strong> paste this link; Google then shows your products, with price and stock, in the Shopping tab and product results. Prices and stock follow the shop automatically.</p>
+  <input type="text" readonly value="<?= e(base_url('catalog_feed.php?format=google&key=' . setting('catalog_feed_key'))) ?>" onclick="this.select()" style="width:100%">
+</div>
+<div class="card">
   <h3>🛍️ Online Store Design</h3>
   <p class="muted">The website home page is controlled from here — Save and it is live at once. Leave anything blank and a good default design is used.</p>
   <form method="post" class="mt">
@@ -1205,6 +1247,68 @@ if ($metaNum !== '' && $gwNum !== '' && substr($metaNum, -10) !== substr($gwNum,
         ⚠️ Careful: this <b>Public website</b> — a competitor can see how much stock you are holding too.
         <b>Out-of-stock items "Out of stock" only is written</b>, whether this switch is on or off.
       </p>
+    </div>
+    <div><label>📍 Nearby towns you also serve <span class="muted" style="font-weight:normal">(installation, repair, delivery — separated by commas; only places you really go to)</span></label>
+      <input type="text" name="store_areas" value="<?= e(setting('store_areas')) ?>" placeholder="e.g. Okha, Mithapur, Khambhalia" maxlength="600">
+      <p class="muted" style="font-size:12.5px">Shown on the service pages and told to Google as your service area, so a search like "CCTV installation in Okha" can find you.</p></div>
+    <div style="border:1px solid var(--border);border-radius:10px;padding:12px">
+      <label class="check-inline" style="font-size:15px">
+        <input type="checkbox" name="store_ship_india" value="1" <?= store_ship_india() ? 'checked' : '' ?>>
+        🚚 <b>Deliver all over India</b> by courier
+      </label>
+      <div class="form-row cols-2" style="margin-top:8px">
+        <div><label>Courier charge per order (Rs · 0 = free delivery)</label>
+          <input type="number" name="store_ship_charge" min="0" max="5000" step="1" value="<?= e((string)(float)setting('store_ship_charge', '0')) ?>"></div>
+        <div><label>Returns accepted within how many days? (0 = bring it to the shop with the bill)</label>
+          <input type="number" name="store_return_days" min="0" max="90" step="1" value="<?= (int)setting('store_return_days', '0') ?>"></div>
+      </div>
+      <div style="margin-top:8px"><label>PIN codes with <b>free</b> home delivery <span class="muted" style="font-weight:normal">(separated by commas · every other PIN code pays the courier charge · empty = nobody is free)</span></label>
+        <input type="text" name="store_free_pins" value="<?= e(implode(', ', store_free_pins())) ?>" placeholder="361335" inputmode="text" maxlength="800"></div>
+      <p class="muted" style="font-size:12.5px">Written on every product page, the FAQ, the <a href="shipping_policy.php" target="_blank" rel="noopener">Shipping &amp; Returns page</a> and sent to Google with the Merchant Center feed. The charge is worked out from the customer's PIN code and added to the order, on the website and in the mobile app.</p>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:10px;padding:12px">
+      <b>🏪 Shop facts for Google</b> <span class="muted" style="font-size:12.5px">— shown on the website (footer, About page, contact block) and told to Google. Write them exactly as on your Google Business Profile, Justdial and IndiaMART, so every listing says the same.</span>
+      <div class="form-row cols-2" style="margin-top:8px">
+        <div><label>Opening hours <span class="muted" style="font-weight:normal">(e.g. <code>Mo-Sa 09:00-20:00</code> · two rules: <code>Mo-Sa 09:00-20:00; Su 10:00-13:00</code>)</span></label>
+          <input type="text" name="store_hours" value="<?= e(store_hours_raw()) ?>" placeholder="Mo-Sa 09:00-20:00" maxlength="120"></div>
+        <div><label>Shop PIN code</label><input type="text" name="store_pincode" value="<?= e(store_pincode()) ?>" inputmode="numeric" maxlength="6" placeholder="361335"></div>
+        <div><label>Map location <span class="muted" style="font-weight:normal">(latitude,longitude from Google Maps · optional)</span></label><input type="text" name="store_geo" value="<?= e(setting('store_geo')) ?>" placeholder="22.2442,68.9685"></div>
+        <div><label>Google Maps / Business Profile link <span class="muted" style="font-weight:normal">(for the "Directions" button)</span></label><input type="url" name="store_map_url" value="<?= e(setting('store_map_url')) ?>" placeholder="https://maps.app.goo.gl/..."></div>
+        <div><label>"Write a Google review" link <span class="muted" style="font-weight:normal">(Business Profile → Ask for reviews)</span></label><input type="url" name="store_review_url" value="<?= e(setting('store_review_url')) ?>" placeholder="https://g.page/r/.../review"></div>
+        <div><label>Year the shop started</label><input type="number" name="store_founded" min="1950" max="<?= date('Y') ?>" value="<?= e(setting('store_founded')) ?>" placeholder="e.g. 2013"></div>
+        <div><label>Owner / technician name <span class="muted" style="font-weight:normal">(shown on the About page and as the author of the guides)</span></label><input type="text" name="store_owner" value="<?= e(setting('store_owner')) ?>" maxlength="120"></div>
+        <div><label>Your official pages <span class="muted" style="font-weight:normal">(Facebook, Instagram, YouTube, IndiaMART, Justdial — one link per line; only pages that really open)</span></label><textarea name="store_same_as" rows="3"><?= e(setting('store_same_as')) ?></textarea></div>
+      </div>
+      <div style="margin-top:8px"><label>About the shop <span class="muted" style="font-weight:normal">(a few honest lines for the About page: since when, what you do, brands you are authorised for)</span></label><textarea name="store_about" rows="3" maxlength="2000"><?= e(setting('store_about')) ?></textarea></div>
+      <label class="check-inline" style="margin-top:8px"><input type="checkbox" name="store_blog_index" value="1" <?= setting('store_blog_index', '0') === '1' ? 'checked' : '' ?>> Let Google index the automatic per-product buying guides <span class="muted">(off = recommended: they repeat the product page; the hand-written guides stay in Google)</span></label>
+    </div>
+    <div><label>✅ Google verification code <span class="muted" style="font-weight:normal">(Merchant Center / Search Console → "Add an HTML tag" — paste the tag or just its code; several may be separated by a space)</span></label>
+      <input type="text" name="google_site_verification" value="<?= e(setting('google_site_verification')) ?>" placeholder="google-site-verification code" autocomplete="off"></div>
+    <div class="form-row cols-2">
+      <div><label>📈 Google Analytics 4 — Measurement ID <span class="muted" style="font-weight:normal">(G-XXXXXXXXXX · loads only after a visitor accepts cookies)</span></label>
+        <input type="text" name="ga4_id" value="<?= e(setting('ga4_id')) ?>" placeholder="G-XXXXXXXXXX" autocomplete="off"></div>
+      <div><label>🛡️ Cloudflare Turnstile <span class="muted" style="font-weight:normal">(optional · empty = the built-in security code)</span></label>
+        <input type="text" name="turnstile_site_key" value="<?= e(setting('turnstile_site_key')) ?>" placeholder="Site key 0x4AAAA..." autocomplete="off">
+        <input type="password" name="turnstile_secret" value="" placeholder="<?= setting('turnstile_secret') !== '' ? 'Secret key saved (type to change)' : 'Secret key' ?>" autocomplete="new-password" style="margin-top:6px">
+        <?php if (setting('turnstile_site_key') !== ''): ?><label class="check-inline" style="margin-top:6px"><input type="checkbox" name="turnstile_clear" value="1"> Remove Turnstile (use the built-in code)</label><?php endif; ?></div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin:4px 0 14px">
+      <b>🎯 Ads tracking — which ads and products bring orders</b>
+      <p class="muted" style="font-size:12.5px;margin:4px 0 10px">Tells Google Ads and Meta (Facebook / Instagram) when a visitor views a product, adds it to the cart, starts checkout and places an order. It works only for visitors who press "Accept" on the cookie notice. An empty box = that one is off.</p>
+      <div class="form-row cols-2">
+        <div><label>Meta Pixel ID <span class="muted" style="font-weight:normal">(Events Manager → Data sources · only numbers)</span></label>
+          <input type="text" name="meta_pixel_id" value="<?= e(setting('meta_pixel_id')) ?>" placeholder="123456789012345" inputmode="numeric" autocomplete="off"></div>
+        <div><label>Meta Conversions API — access token <span class="muted" style="font-weight:normal">(optional · Events Manager → Settings → Generate access token)</span></label>
+          <input type="password" name="meta_capi_token" value="" placeholder="<?= setting('meta_capi_token') !== '' ? 'Token saved (type to change)' : 'EAA...' ?>" autocomplete="new-password">
+          <?php if (setting('meta_capi_token') !== ''): ?><label class="check-inline" style="margin-top:6px"><input type="checkbox" name="meta_capi_clear" value="1"> Remove the token</label><?php endif; ?></div>
+      </div>
+      <div class="form-row cols-2">
+        <div><label>Google Ads — conversion ID <span class="muted" style="font-weight:normal">(Goals → Conversions → Tag setup)</span></label>
+          <input type="text" name="gads_conv_id" value="<?= e(setting('gads_conv_id')) ?>" placeholder="AW-123456789" autocomplete="off"></div>
+        <div><label>Google Ads — conversion label <span class="muted" style="font-weight:normal">(both are needed)</span></label>
+          <input type="text" name="gads_conv_label" value="<?= e(setting('gads_conv_label')) ?>" placeholder="AbC-D_efG-h12_34-567" autocomplete="off"></div>
+      </div>
+      <p class="muted" style="font-size:12.5px;margin:6px 0 0">The access token also sends each order from the server, so Meta hears of it even when a phone blocks the browser part. It carries the products, the amount and the customer's mobile / e-mail in scrambled (SHA-256) form only.</p>
     </div>
     <div class="field"><label>📣 Announcement bar (the line under the header)</label>
       <input type="text" name="store_announce" value="<?= e(setting('store_announce')) ?>" placeholder="🚚 Fast delivery in Dwarka · ✅ Genuine products..."></div>
@@ -1307,7 +1411,7 @@ if ($metaNum !== '' && $gwNum !== '' && substr($metaNum, -10) !== substr($gwNum,
     <button class="btn" type="submit">Save</button>
   </form>
   <?php if (setting('razorpay_key_id')): ?>
-  <p class="muted mt">In Razorpay Dashboard → Settings → Webhooks, add this URL with the "payment_link.paid" event, then paste the secret it gives you above:</p>
+  <p class="muted mt">In Razorpay Dashboard → Settings → Webhooks, add this URL with the events <strong>payment_link.paid</strong> (bills) and <strong>order.paid</strong> (website orders). Type any long secret there and the same one in "Razorpay Webhook Secret" above. The website shows "Pay online" only when the Key ID, the Key Secret and the Webhook Secret are all saved. Keep payment capture on "Automatic" in Razorpay.</p>
   <p><code style="word-break:break-all;background:var(--bg);padding:8px;border-radius:8px;display:block"><?= e(base_url('razorpay_webhook.php')) ?></code></p>
   <?php endif; ?>
 </div>

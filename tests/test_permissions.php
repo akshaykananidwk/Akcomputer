@@ -85,7 +85,7 @@ foreach (glob(dirname(__DIR__) . '/*.php') as $f) {
     // genuinely public pages, webhooks (own auth) and config
     if (in_array($base, ['config.php', 'config.sample.php', 'login.php', 'logout.php', 'forgot_password.php',
         'catalog.php', 'catalog_feed.php', 'product.php', 'price.php', 'category.php', 'brand.php', 'services.php',
-        'privacy.php', 'terms.php', 'sitemap.php', 'referral.php', 'feedback.php', 'service_report.php',
+        'privacy.php', 'terms.php', 'shipping_policy.php', 'about.php', 'llms.php', 'sitemap.php', 'referral.php', 'feedback.php', 'service_report.php',
         'pay.php',   // customer pay page - share-token gated, see pay.php
         'sale_view.php', 'sale_pdf.php', 'api.php', 'cron.php', 'razorpay_webhook.php', 'wa_webhook.php',
         'telegram_webhook.php',
@@ -99,6 +99,11 @@ foreach (glob(dirname(__DIR__) . '/*.php') as $f) {
         'register.php',   // a customer writes their own name and number; rate-limited, adds nothing else
         'reset_password.php',   // the e-mailed reset link: a 256-bit one-time token, 30 minutes, rate-limited
         'manifest.php',   // the app's name and icon for "Install app" - nothing private
+        'visit.php',            // the browser's "a person is looking" ping for the visitor count - records nothing private
+        'captcha.php',          // the security-code picture for public forms - nothing private
+        '404.php',              // the store's not-found page - public by design
+        'blog.php',             // buying guides for the website's products - public by design
+        'store_manifest.php',   // the online store's install name and icon - nothing private
         'feeds.php',      // Sheets / Calendar feeds: a long secret key in the link (feeds_token), no phone numbers
         'upi_hook.php',   // the shop phone's SMS forwarder: secret key in the link, only writes to the UPI inbox
         // Fetched by the phone network while a reminder call is connecting,

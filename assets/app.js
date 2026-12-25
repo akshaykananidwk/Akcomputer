@@ -530,7 +530,10 @@ var Bill = {
       '<input type="number" step="any" min="0" name="ldisc[]" class="i-ldisc" value="0" style="flex:1;min-width:56px" title="Discount for this item">' +
       '<select name="ldisc_t[]" class="i-ldisct" style="width:52px;flex-shrink:0"><option value="amount">\u20b9</option><option value="percent">%</option></select>' +
       '</div></div>' : '') +
-      '<div class="i-total-wrap"><label>Total</label><input type="text" class="i-total" value="0.00" readonly tabindex="-1"></div>' +
+      (this.cfg.mode === 'purchase'
+        // purchase: type the bill's line amount and the rate per unit is worked out (6606.30 for 610 m -> 10.83)
+        ? '<div class="i-total-wrap"><label>Total <span class="muted" style="font-weight:normal">(type it → rate fills)</span></label><input type="text" class="i-total" value="0.00" inputmode="decimal"></div>'
+        : '<div class="i-total-wrap"><label>Total</label><input type="text" class="i-total" value="0.00" readonly tabindex="-1"></div>') +
       '<div><button type="button" class="row-del" title="Remove">✕</button></div>' +
       '</div>' +
       '<div class="i-extra"></div>' +
@@ -554,6 +557,19 @@ var Bill = {
     });
     var ldtSel = div.querySelector('.i-ldisct');
     if (ldtSel) ldtSel.addEventListener('change', function () { self.rowTotal(div); });
+    var totInp = div.querySelector('.i-total');
+    if (totInp && !totInp.readOnly) {
+      totInp.addEventListener('input', function () {
+        var qty = parseFloat(div.querySelector('.i-qty').value) || 0, tot = parseFloat(totInp.value);
+        if (qty <= 0 || isNaN(tot)) return;
+        // rate kept to paise like every bill; the line then shows qty × rate (may differ by a few paise)
+        var ld = div.querySelector('.i-ldisc'), dv = ld ? (parseFloat(ld.value) || 0) : 0, pct = ld && (div.querySelector('.i-ldisct') || {}).value === 'percent';
+        var gross = pct ? (dv < 100 ? tot / (1 - dv / 100) : tot) : tot + dv;   // undo the line discount, % or ₹
+        div.querySelector('.i-price').value = (gross / qty).toFixed(2);
+        self.totals();
+      });
+      totInp.addEventListener('change', function () { self.rowTotal(div); });
+    }
     var descInp = div.querySelector('.i-desc');
     if (descInp) descInp.addEventListener('input', function () { self.renderSummary(); });
     this.attachSearch(div);

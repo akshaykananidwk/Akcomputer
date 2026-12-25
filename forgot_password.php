@@ -8,6 +8,7 @@ if (current_user()) redirect('index.php');
 
 $step = 'ask';
 $err = ''; $info = '';
+require_once __DIR__ . '/includes/captcha.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (in_array(post('step'), ['email', 'ask'], true)) {
@@ -15,6 +16,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $throttleKey = 'forgot:' . client_ip() . ':' . mb_strtolower($typed);
         if (login_throttle_blocked($throttleKey) || !api_rate_ok('forgot-ip:' . client_ip(), 10, 3600)) {
             $err = 'Too many requests. Try again in a few minutes.';
+        } elseif (($ce = captcha_error('forgot')) !== '') {
+            $err = $ce;                    // the security code stops scripts sending e-mails / OTPs
         } else {
             login_throttle_hit($throttleKey);
             $user = login_find_user($typed);
@@ -73,6 +76,7 @@ include __DIR__ . '/includes/header.php';
       <form method="post">
         <?= csrf_field() ?>
         <div class="field"><label>Username or e-mail</label><input type="text" name="username" required autofocus autocapitalize="none" autocomplete="username" value="<?= e(post('username')) ?>"></div>
+        <?= captcha_field('forgot') ?>
         <button class="btn btn-block" type="submit" name="step" value="email">📧 Send a reset link by e-mail</button>
         <button class="btn btn-block btn-outline mt" type="submit" name="step" value="ask">💬 Send OTP on WhatsApp</button>
       </form>

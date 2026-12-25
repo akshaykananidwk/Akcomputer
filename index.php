@@ -122,6 +122,9 @@ if ($seeStock) $sStock = dash_stock($dashLoc);
 if (can('parties.view') && $sBals) $sSeg = dash_segments($sBals, $sCol);
 if (can('sales.view')) { $sIntel = dash_sales_intel($dFrom, $dTo); $sTrend = dash_sales_trend(); }
 if (is_full_admin()) $sHealth = dash_health();
+// the one-time product tidy-up (names, categories, descriptions) also runs here: the Update
+// request itself may still hold the old code in memory and skip it. Cheap when already done.
+if (is_full_admin()) { try { require_once __DIR__ . '/includes/item_content.php'; item_content_once(); } catch (Throwable $e) { log_activity('item_content_once_failed', $e->getMessage()); } }
 
 $repairsReady = can('repairs.view') ? (int)val("SELECT COUNT(*) FROM repairs WHERE status = 'ready'") : 0;
 $newOrders = can('weborders.view') ? (int)val("SELECT COUNT(*) FROM web_orders WHERE status = 'new'") : 0;
@@ -763,7 +766,7 @@ echo $dashSay ?? ''; ?>
 <p class="muted mt" style="margin-top:-6px;margin-bottom:14px">+ ₹<?= money($walkinDue) ?> due on walk-in bills (no party - collect directly from the Sale List)</p>
 <?php endif; ?>
 <?php if (can('weborders.view')):
-    try { $_wv = row('SELECT COUNT(*) u, COALESCE(SUM(views),0) v FROM site_visits WHERE visit_date = CURDATE()'); } catch (Exception $e) { $_wv = null; }
+    try { $_wv = row('SELECT COUNT(*) u, COALESCE(SUM(views),0) v FROM site_visits WHERE visit_date = CURDATE()' . site_visits_people()); } catch (Exception $e) { $_wv = null; }
     if ($_wv): ?>
 <p class="muted" style="margin-top:-6px;margin-bottom:14px">🌐 Website today: <strong><?= (int)$_wv['u'] ?></strong> visitors · <?= (int)$_wv['v'] ?> views — <a href="reports.php?r=web_visits">full report</a></p>
 <?php endif; endif; ?>

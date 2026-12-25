@@ -58,6 +58,7 @@ t_ok('so is a bill with no party', count(fc_cap_dues([['id' => 1, 'party_id' => 
 
 // ------------------------------------------------------------- money in ---
 t_group('money already late is never promised as arriving');
+$week0 = fc_receivables(12)['weeks'][0] ?? 0;     // what the other tests' bills already put there
 $lateParty = t_party();
 tf_bill($lateParty, 20000, $d(-400), $d(-370));   // 370 days overdue
 $soonParty = t_party();
@@ -70,7 +71,7 @@ t_ok('...and at least one bill is reported in that bucket', $rec['overdue_bills'
 // This is the one that matters: dropping overdue money into week 0 would have
 // the projection announce a fortune that is not coming.
 $inWeek0 = $rec['weeks'][0] ?? 0;
-t_ok('...but it is NOT sitting in week 0 as expected income', $inWeek0 < $rec['overdue']);
+t_eq('...but it is NOT sitting in week 0 as expected income', $inWeek0, $week0);
 $found = false;
 foreach ($rec['rows'] as $r) if ((int)$r['party_id'] === $lateParty) $found = true;
 t_ok('...and it is not in the week-by-week rows at all', !$found);

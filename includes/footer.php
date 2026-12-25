@@ -1,6 +1,12 @@
 <?php $u = current_user(); $_navCur2 = basename($_SERVER['SCRIPT_NAME']); ?>
 </main>
-<?php if ($u): ?>
+<?php if ($u && function_exists('is_super_admin') && is_super_admin()): ?>
+<nav class="bottomnav">
+  <?php foreach ([['shops', 'users', 'Shops'], ['plans', 'card', 'Plans'], ['payments', 'wallet', 'Payments'], ['tickets', 'bell', 'Questions'], ['settings', 'gear', 'Settings']] as [$_t, $_i, $_l]): ?>
+    <a href="platform.php?tab=<?= $_t ?>" class="<?= ($_GET['tab'] ?? 'shops') === $_t && $_navCur2 === 'platform.php' ? 'active' : '' ?>"><span><?= icon($_i, 20) ?></span><?= $_l ?></a>
+  <?php endforeach; ?>
+</nav>
+<?php elseif ($u): ?>
 <nav class="bottomnav">
   <?php
   // The same six the home screen shows, in the same order, because they are

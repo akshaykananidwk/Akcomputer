@@ -480,6 +480,7 @@ function coll_priority(array $c) {
         $score = max(0, $score - 25);
         $why[] = dmy($c['promise_open']['due_date']) . ' is promised';
     }
+    if (!$why) $why[] = 'Not late yet';   // owes, but the date has not passed: say so instead of leaving it blank
 
     $score = (int)round(min(100, $score));
     $level = $score >= 70 ? 'critical' : ($score >= 50 ? 'high' : ($score >= 30 ? 'medium' : 'low'));

@@ -3,6 +3,7 @@
 require_once __DIR__ . '/includes/init.php';
 require_once __DIR__ . '/includes/voice.php';   // voice_call_button()
 require_once __DIR__ . '/includes/voice_bridge.php';   // voice_bridge_button()
+require_once __DIR__ . '/includes/paylink.php';   // linking an advance to a bill
 require_perm('parties.view');
 
 $action = get('action', 'list');
@@ -43,6 +44,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'save') {
 }
 
 // One tap: the party's WHOLE ledger as a statement PDF on their WhatsApp
+// a due bill with no party (typed name only): one press puts it on a party, with its own payments
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'walkin_to_party' && can('sales.edit') && can('parties.add')) {
+    $sv = row('SELECT * FROM sales WHERE id = ? AND party_id IS NULL AND is_cancelled = 0', [(int)post('sid')]);
+    if (!$sv) { flash('That bill already has a party.', 'error'); redirect('parties.php?bal=get'); }
+    if (is_period_locked($sv['sale_date'])) { flash(period_lock_message(), 'error'); redirect('parties.php?bal=get'); }
+    $pid = (strlen(mobile10($sv['customer_mobile'])) === 10 && ($pm = party_by_mobile($sv['customer_mobile']))) ? (int)$pm['id'] : party_for_name($sv['customer_name']);
+    if (!$pid) { flash('The bill has no customer name - open it and pick the party.', 'error'); redirect('sales.php?action=edit&id=' . $sv['id']); }
+    q('UPDATE sales SET party_id = ? WHERE id = ?', [$pid, $sv['id']]);
+    $mv = q("UPDATE payments SET party_id = ? WHERE ref_type = 'sale' AND ref_id = ? AND party_id IS NULL", [$pid, $sv['id']])->rowCount();
+    log_activity('walkin_to_party', "{$sv['invoice_no']} -> party #$pid ($mv payment(s) with it)");
+    flash($sv['invoice_no'] . ' is now on ' . val('SELECT name FROM parties WHERE id = ?', [$pid]) . '\'s ledger.');
+    redirect('parties.php?bal=get');
+}
+
+// a bill shown "Due" while the party's money for it already came in, as an advance not tied to any bill:
+// one press ties that money to this bill (oldest payment first), the same as Payments → Link
+// a bill whose own linked payments already cover more than its "paid" figure says (the figure went
+// stale on an old edit): one press sets paid from those payments. The ledger does not change.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'fix_paid' && can('sales.edit')) {
+    $pb = paylink_bill('sale', (int)post('sid'));
+    if (!$pb || $pb['bill']['is_cancelled']) { flash('Bill not found.', 'error'); redirect('parties.php?bal=get'); }
+    $b = $pb['bill']; $new = min(money_r($b['total']), money_r($pb['linked']));
+    if ($new <= money_r($b['paid']) + 0.009) { flash('Its payments do not cover more than it already shows.', 'error'); redirect('parties.php?bal=get'); }
+    if (is_period_locked($b['sale_date'])) { flash(period_lock_message(), 'error'); redirect('parties.php?bal=get'); }
+    q('UPDATE sales SET paid = ?, status = ? WHERE id = ?', [$new, payment_status($b['total'], $new), $b['id']]);
+    log_activity('sale_paid_fixed', "{$b['invoice_no']} paid ₹{$b['paid']} -> ₹$new (its linked payments)");
+    flash($b['invoice_no'] . ': paid set to ₹' . money($new) . ' from its own payments.');
+    redirect('parties.php?bal=get');
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'link_advance' && can('payments.add')) {
+    $pb = paylink_bill('sale', (int)post('sid'));
+    $left = $pb ? money_r($pb['bill']['total'] - $pb['bill']['paid']) : 0; $done = 0.0;
+    if ($pb && $left > 0.009 && $pb['free_total'] > 0.009) {
+        db()->beginTransaction();
+        try {
+            foreach ($pb['free'] as $f) {
+                $take = min(money_r($f['amount'] - $f['linked']), money_r($left - $done));
+                if ($take > 0.009) $done += paylink_link((int)$f['id'], (int)$pb['bill']['id'], $take);
+                if ($left - $done <= 0.009) break;
+            }
+            db()->commit();
+            flash('₹' . money($done) . ' of the money already received is now on ' . $pb['bill']['invoice_no'] . '.');
+        } catch (PaylinkRefused $e) { db()->rollBack(); flash($e->getMessage(), 'error'); }
+    } else flash('No free money of this party to put on that bill - open its ledger.', 'error');
+    redirect('parties.php?bal=get');
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'statement_wa') {
     require_perm('parties.view');
     require_once __DIR__ . '/includes/pdf.php';
@@ -267,16 +316,18 @@ if ($action === 'ledger' && $id) {
     include __DIR__ . '/includes/header.php';
     ?>
     <div class="card">
-      <div class="page-actions no-print" style="margin:0 0 10px;justify-content:space-between">
-        <h2 style="margin:0"><?= e($p['name']) ?></h2>
-        <span>
-          <?php if ($p['mobile']): ?>
-          <form method="post" style="display:inline" onsubmit="return confirm('Full statement (PDF) <?= e(show_mobile($p['mobile'])) ?> Send on WhatsApp to')">
-            <?= csrf_field() ?><input type="hidden" name="do" value="statement_wa"><input type="hidden" name="id" value="<?= $p['id'] ?>">
-            <button class="btn btn-sm btn-wa" type="submit">📲 Statement WhatsApp</button>
-          </form>
-          <?php endif; ?>
-          <?php if (is_full_admin() && can('parties.edit')): ?><a class="btn btn-sm btn-outline" href="party_merge.php?keep=<?= (int)$p['id'] ?>">🔀 Merge a duplicate into this</a><?php endif; ?>
+      <h2 style="margin:0 0 10px"><?= e($p['name']) ?></h2>
+      <?php // money in, money out and a new bill first - the things done on this screen every day,
+            // so a party with a long ledger never needs a scroll to the bottom for them ?>
+      <div class="led-main no-print">
+        <?php if (can('payments.add')): ?>
+        <a class="btn btn-success" href="payments.php?action=new&dir=in&party=<?= $p['id'] ?>">⬇ Receive Payment</a>
+        <a class="btn btn-danger" href="payments.php?action=new&dir=out&party=<?= $p['id'] ?>">⬆ Pay</a>
+        <?php endif; ?>
+        <?php if (can('sales.add')): ?><a class="btn btn-outline" href="sales.php?action=new&party=<?= $p['id'] ?>">🧾 New Sale</a><?php endif; ?>
+        <?php if (can('purchases.add')): ?><a class="btn btn-outline" href="purchases.php?action=new&party=<?= $p['id'] ?>">📦 New Purchase</a><?php endif; ?>
+      </div>
+      <div class="led-more no-print">
           <?php
           // Reminder is offered only when there is really something to ask
           // for - a party who owes nothing must never get one by accident
@@ -289,7 +340,7 @@ if ($action === 'ledger' && $id) {
           if ($p['mobile'] && $remDue > 0.009): ?>
           <form method="post" style="display:inline" onsubmit="return confirm('₹<?= money($remDue) ?> payment reminder <?= e(show_mobile($p['mobile'])) ?> Send it to')">
             <?= csrf_field() ?><input type="hidden" name="do" value="collection_reminder"><input type="hidden" name="id" value="<?= $p['id'] ?>">
-            <button class="btn btn-sm btn-wa" type="submit">🔔 Reminder Rs <?= money($remDue) ?></button>
+            <button class="btn btn-sm btn-wa" type="submit">🔔 Reminder ₹<?= money($remDue) ?></button>
           </form>
           <?php endif; ?>
           <?php /* Ringing them is the other half of chasing money, and this is
@@ -298,10 +349,20 @@ if ($action === 'ledger' && $id) {
                     rules and plays the recording - nothing is dialled here. */ ?>
           <?= voice_call_button($p['id'], 'parties.php?action=ledger&id=' . $p['id']) ?>
           <?= voice_bridge_button($p['id'], 'parties.php?action=ledger&id=' . $p['id']) ?>
-          <a class="btn btn-sm btn-outline" href="customer.php?id=<?= $p['id'] ?>">👤 Customer 360</a>
-          <?php if (can('parties.edit')): ?><a class="btn btn-sm btn-outline" href="parties.php?action=edit&id=<?= $p['id'] ?>">✏️ Edit</a><?php endif; ?>
-          <?php if (can('parties.delete')): ?><form method="post" style="display:inline" onsubmit="return confirm('Delete this party? If it has transactions, it will just be made inactive.')"><?= csrf_field() ?><input type="hidden" name="do" value="delete"><input type="hidden" name="id" value="<?= $p['id'] ?>"><button class="btn btn-sm btn-danger" type="submit">✕</button></form><?php endif; ?>
-        </span>
+          <?php if ($p['mobile']): ?>
+          <form method="post" style="display:inline" onsubmit="return confirm('Full statement (PDF) <?= e(show_mobile($p['mobile'])) ?> Send on WhatsApp to')">
+            <?= csrf_field() ?><input type="hidden" name="do" value="statement_wa"><input type="hidden" name="id" value="<?= $p['id'] ?>">
+            <button class="btn btn-sm btn-wa" type="submit">📲 Statement</button>
+          </form>
+          <?php endif; ?>
+          <details class="led-menu"><summary class="btn btn-sm btn-outline">⋯ More</summary>
+            <div>
+              <a class="btn btn-sm btn-outline" href="customer.php?id=<?= $p['id'] ?>">👤 Customer 360</a>
+              <?php if (can('parties.edit')): ?><a class="btn btn-sm btn-outline" href="parties.php?action=edit&id=<?= $p['id'] ?>">✏️ Edit</a><?php endif; ?>
+              <?php if (is_full_admin() && can('parties.edit')): ?><a class="btn btn-sm btn-outline" href="party_merge.php?keep=<?= (int)$p['id'] ?>">🔀 Merge a duplicate into this</a><?php endif; ?>
+              <?php if (can('parties.delete')): ?><form method="post" style="display:inline" onsubmit="return confirm('Delete this party? If it has transactions, it will just be made inactive.')"><?= csrf_field() ?><input type="hidden" name="do" value="delete"><input type="hidden" name="id" value="<?= $p['id'] ?>"><button class="btn btn-sm btn-danger" type="submit">✕ Delete</button></form><?php endif; ?>
+            </div>
+          </details>
       </div>
       <p class="muted">Credit: <?= (int)$p['credit_days'] ?> days · <?= e(show_mobile($p['mobile'])) ?> <?= $p['gstin'] ? '| GSTIN: ' . e($p['gstin']) : '' ?><?= setting('loyalty_enabled') === '1' ? ' | ⭐ ' . (int)$p['loyalty_points'] . ' points' : '' ?></p>
       <?php
@@ -419,8 +480,6 @@ if ($action === 'ledger' && $id) {
     <div class="card no-print">
       <div class="page-actions" style="margin:0">
         <?php if (can('payments.add')): ?>
-        <a class="btn btn-success" href="payments.php?action=new&dir=in&party=<?= $p['id'] ?>">⬇ Receive Payment</a>
-        <a class="btn btn-danger" href="payments.php?action=new&dir=out&party=<?= $p['id'] ?>">⬆ Pay</a>
         <?php
         $saleDue = (float)val("SELECT COALESCE(SUM(total - paid),0) FROM sales WHERE party_id = ? AND status <> 'paid' AND is_cancelled = 0", [$id]);
         $purchDue = (float)val("SELECT COALESCE(SUM(total - paid),0) FROM purchases WHERE party_id = ? AND status <> 'paid'", [$id]);
@@ -535,6 +594,41 @@ include __DIR__ . '/includes/header.php';
   </select>
 </div>
 <div class="searchbox"><input type="text" id="pFilter" placeholder="🔍 Search parties..."></div>
+<?php if ($balFilter === 'get'):
+    // due bills this list cannot show: no party at all, or a party whose advance covers them
+    $netOf = []; foreach ($parties as $p) $netOf[(int)$p['id']] = $p['balance'];
+    $hidden = all("SELECT s.id, s.invoice_no, s.sale_date, s.customer_name, s.customer_mobile, s.party_id, ROUND(s.total - s.paid, 2) due, p.name pname
+                   FROM sales s LEFT JOIN parties p ON p.id = s.party_id
+                   WHERE s.is_cancelled = 0 AND s.total - s.paid > 0.009 ORDER BY s.sale_date DESC, s.id DESC LIMIT 300");
+    $hidden = array_values(array_filter($hidden, fn($h) => !$h['party_id'] || !isset($netOf[(int)$h['party_id']])));
+    if ($hidden): $hp = []; $hf = []; $hl = [];
+        foreach ($hidden as $h) if ($h['party_id']) {
+            if (!isset($hp[$h['party_id']])) $hp[$h['party_id']] = party_balance($h['party_id']);
+            $pbx = paylink_bill('sale', $h['id']);
+            $hf[$h['id']] = $pbx['free_total'] ?? 0;
+            $hl[$h['id']] = $pbx ? min(money_r($pbx['bill']['total']), money_r($pbx['linked'])) - money_r($pbx['bill']['paid']) : 0;   // its own payments cover more than "paid" says
+        } ?>
+<div class="card" style="border-left:4px solid #d97706">
+  <h3 style="margin-top:0">⚠️ <?= count($hidden) ?> unpaid bill<?= count($hidden) > 1 ? 's' : '' ?> not in this list (₹<?= money(array_sum(array_column($hidden, 'due'))) ?>)</h3>
+  <p class="muted" style="font-size:13px">A bill made with only a name (no mobile, no party picked) has no ledger, so it is not counted above. Press <b>Put on a party</b> to move it to that customer's ledger (the same name is found again, or a party is made). A bill whose party already paid for it, without the payment being tied to the bill, shows <b>Link payment</b>: press it and the bill shows Paid. Nothing is counted twice either way - the party's balance stays the same.</p>
+  <?php foreach ($hidden as $h): ?>
+  <div class="list-row" style="cursor:default;flex-wrap:wrap;gap:8px">
+    <div class="list-row-main"><a href="sale_view.php?id=<?= (int)$h['id'] ?>"><strong><?= e($h['invoice_no']) ?></strong></a> · <?= dmy($h['sale_date']) ?> · <?= e($h['pname'] ?: ($h['customer_name'] ?: 'Walk-in')) ?>
+      <div class="muted list-row-sub"><?= !$h['party_id'] ? 'No party - not on any ledger'
+          : (($hl[$h['id']] ?? 0) > 0.009 ? 'Paid already: the payments linked to this bill cover it, but the bill still says ₹' . money($h['due']) . ' due (left from an old edit). Press Correct paid.'
+          : (($hf[$h['id']] ?? 0) > 0.009 ? 'Paid already: ₹' . money($hf[$h['id']]) . ' received from them is not tied to any bill. Link it, and this bill shows Paid.'
+          : 'Party balance is ₹' . money($hp[$h['party_id']]) . ' - their ledger is square, but this bill is not marked paid. Open the ledger to see which entry covers it.')) ?></div></div>
+    <div style="display:flex;gap:8px;align-items:center"><b style="color:#b91c1c">₹<?= money($h['due']) ?></b>
+      <?php if (!$h['party_id'] && can('sales.edit') && can('parties.add')): ?><form method="post" onsubmit="return confirm('Put this bill on <?= e(addslashes($h['customer_name'] ?: 'a party')) ?>\'s ledger?')"><?= csrf_field() ?><input type="hidden" name="do" value="walkin_to_party"><input type="hidden" name="sid" value="<?= (int)$h['id'] ?>"><button class="btn btn-sm">Put on a party</button></form>
+      <?php elseif ($h['party_id'] && ($hl[$h['id']] ?? 0) > 0.009 && can('sales.edit')): ?><form method="post" onsubmit="return confirm('Set the paid figure of <?= e($h['invoice_no']) ?> from its own payments?')"><?= csrf_field() ?><input type="hidden" name="do" value="fix_paid"><input type="hidden" name="sid" value="<?= (int)$h['id'] ?>"><button class="btn btn-sm">Correct paid</button></form>
+      <a class="btn btn-sm btn-outline" href="parties.php?action=ledger&id=<?= (int)$h['party_id'] ?>">Ledger</a>
+      <?php elseif ($h['party_id'] && ($hf[$h['id']] ?? 0) > 0.009 && can('payments.add')): ?><form method="post" onsubmit="return confirm('Put the money already received on <?= e($h['invoice_no']) ?>?')"><?= csrf_field() ?><input type="hidden" name="do" value="link_advance"><input type="hidden" name="sid" value="<?= (int)$h['id'] ?>"><button class="btn btn-sm">Link payment</button></form>
+      <a class="btn btn-sm btn-outline" href="parties.php?action=ledger&id=<?= (int)$h['party_id'] ?>">Ledger</a>
+      <?php elseif ($h['party_id']): ?><a class="btn btn-sm btn-outline" href="parties.php?action=ledger&id=<?= (int)$h['party_id'] ?>">Ledger</a><?php endif; ?></div>
+  </div>
+  <?php endforeach; ?>
+</div>
+<?php endif; endif; ?>
 <div class="list-count"><?= count($parties) ?> parties</div>
 <div class="card list-card" id="pList">
   <?php foreach ($parties as $p): ?>

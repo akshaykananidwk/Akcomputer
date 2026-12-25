@@ -314,6 +314,7 @@ t_eq('a month end is that month\'s own last day', month_end(1, '2026-08-31'), '2
 t_eq('February is not given 31 days', month_end(6, '2026-08-31'), '2026-02-28');
 t_eq('a leap February is', month_end(1, '2024-03-31'), '2024-02-29');
 t_eq('a negative step goes forward', month_start(-1, '2026-01-31'), '2026-02-01');
+t_eq('...also over the year end, and by more than one', [month_start(-1, '2025-12-31'), month_start(-3, '2024-07-06')], ['2026-01-01', '2024-10-01']);
 
 // month_add() is the money one: an AMC billed monthly from the 31st used to
 // jump to 3 March and never bill February at all.
@@ -596,7 +597,12 @@ t_ok('...with words that say what to do', strpos($appJs3, 'Add at least one item
 t_group('the billing screen is short again');
 t_ok('the rare parts of a bill are folded away', strpos($slsUX, 'class="more-opts no-print"') !== false);
 t_ok('...but a bill that HAS one opens with it showing',
-     strpos($slsUX, "(\$tiRows || !empty(\$preSale['delivery_address'])) ? ' open' : ''") !== false);
+     strpos($slsUX, "(\$tiRows || !empty(\$preSale['delivery_address']) || (float)(\$preSale['shipping'] ?? 0) || (float)(\$preSale['adjustment'] ?? 0)) ? ' open' : ''") !== false);
+$posOf = fn($needle) => strpos($slsUX, $needle);
+t_ok('the counter order: mobile, name, party, items, discount, paid, payment mode - then More options (price type, firm, godown, shipping, terms)',
+     $posOf('id="customer_mobile"') < $posOf('id="party_id"') && $posOf('id="party_id"') < $posOf('id="billItems"') && $posOf('id="billItems"') < $posOf('id="paid"')
+     && $posOf('id="paid"') < $posOf('id="payment_mode"') && $posOf('class="more-opts no-print"') < $posOf('id="price_type"') && $posOf('class="more-opts no-print"') < $posOf('id="company_id"')
+     && $posOf('class="more-opts no-print"') < $posOf('id="credit_days"') && $posOf('class="more-opts no-print"') < $posOf('id="shipping"'));
 
 t_group('an alert that repeats is only sent once');
 // The throttle in error_alert() fingerprints the fault. It used to hash the

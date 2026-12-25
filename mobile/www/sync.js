@@ -247,7 +247,11 @@ var Sync = {
     }).then(function (res) {
       if (res.ok && res.data && (res.data.order_no || (row.kind === 'order' && res.data.duplicate))) {
         return DB.get('docs', row.uuid).then(function (doc) {
-          if (doc) { doc.synced = true; doc.order_no = res.data.order_no; return DB.put('docs', doc); }
+          if (doc) {
+            doc.synced = true; doc.order_no = res.data.order_no;
+            if (row.kind === 'order' && res.data.total) { doc.total = res.data.total; doc.ship = res.data.ship_charge; }   // the shop's own figure
+            return DB.put('docs', doc);
+          }
         }).then(function () { return DB.del('outbox', row.uuid); })
           .then(function () { return { ok: true }; });
       }

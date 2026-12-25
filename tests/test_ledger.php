@@ -194,3 +194,41 @@ require_once __DIR__ . '/../includes/books.php';
 t_eq('the year summary for the CA carries the same last line', it_summary($F, $Tt)['final'], $f - it_summary($F, $Tt)['depreciation']);
 $_POST = [];
 
+
+t_group('A bill changed to another party takes its payment along');
+$pA = t_party('LGF Old Party'); $pB = t_party('LGF Rajdhani Hotel');
+$loc = (int)val('SELECT id FROM locations ORDER BY id LIMIT 1');
+q("INSERT INTO sales (company_id, party_id, customer_name, location_id, sale_date, subtotal, total, paid, status, created_by, invoice_no) VALUES (1, ?, 'LGF Rajdhani Hotel', ?, CURDATE(), 300, 300, 300, 'paid', 1, 'LGF-1')", [$pB, $loc]); $sid = insert_id();
+q("INSERT INTO payments (party_id, direction, amount, mode, ref_type, ref_id, pay_date, created_by) VALUES (?, 'in', 300, 'cash', 'sale', ?, CURDATE(), 1)", [$pA, $sid]);
+require_once __DIR__ . '/../includes/accounting_audit.php';
+$chk = array_values(array_filter(acct_checks(date('Y-01-01'), today()), fn($c) => strpos($c['title'] ?? ($c[2] ?? ''), "payment is in another party") !== false));
+t_ok('Data Health lists a paid bill whose payment sits in another party\'s ledger (the owner\'s INV-00523 case)', $chk && strpos(json_encode($chk), 'LGF-1') !== false, json_encode($chk));
+$src = file_get_contents(__DIR__ . '/../sales.php');
+t_ok('editing a bill to a new party moves that bill\'s own payments with it (only the ones of the old party)', strpos($src, "UPDATE payments SET party_id = ? WHERE ref_type = 'sale' AND ref_id = ? AND direction = 'in' AND (party_id <=> ?)") !== false);
+t_ok('old cases are fixed only by a person, one bill at a time, from the bill page', strpos(file_get_contents(__DIR__ . '/../sale_view.php'), "post('do') === 'pay_follow' && can('sales.edit') && can('payments.add')") !== false);
+
+t_group('A renamed party shows its new name on its old bills');
+$pr = t_party('Amitbyai'); $sr = t_sale($pr, 840, 840);
+q("UPDATE sales SET customer_name = 'Amitbyai' WHERE id = ?", [$sr]);
+q("UPDATE parties SET name = 'Amitbhai' WHERE id = ?", [$pr]);
+$sv = row('SELECT s.*, p.name party_name FROM sales s LEFT JOIN parties p ON p.id = s.party_id WHERE s.id = ?', [$sr]);
+t_eq('the bill prints the party\'s current name (the owner\'s INV-26-27-00555 case)', bill_name($sv), 'Amitbhai', 0);
+t_eq('a walk-in bill (no party) keeps the name typed on it', bill_name(['party_id' => null, 'party_name' => null, 'customer_name' => 'Ramesh']), 'Ramesh', 0);
+t_eq('no name at all reads Walk-in Customer', bill_name(['party_id' => null, 'customer_name' => '']), 'Walk-in Customer', 0);
+foreach (['sale_view.php', 'includes/pdf.php', 'includes/billimage.php', 'includes/invoice_card_d2.php'] as $f)
+    t_ok("$f prints the bill name from bill_name()", strpos(file_get_contents(__DIR__ . "/../$f"), 'bill_name($sale)') !== false && strpos(file_get_contents(__DIR__ . "/../$f"), "\$sale['customer_name'] ?: \$sale['party_name']") === false);
+
+t_group('The 10 PM WhatsApp day report');
+require_once __DIR__ . '/../includes/day_report.php';
+$dp = t_party('DayRep Party'); t_sale($dp, 5000, 3000); t_payment($dp, 3000, 'in', 'cash');
+q("INSERT INTO expenses (exp_date, category, amount, mode, location_id, created_by) VALUES (CURDATE(), 'Tea & Water', 60, 'cash', 1, 1)");
+$msg = day_report_message();
+t_ok('it has every part the owner asked for', strpos($msg, '*SALES*') && strpos($msg, '*MONEY RECEIVED*') && strpos($msg, '*PURCHASE*') && strpos($msg, '*EXPENSES*') && strpos($msg, 'To receive') && strpos($msg, 'To pay'), $msg);
+t_ok('today\'s expenses are listed by head', (bool)preg_match('/• Tea & Water: ₹\d/u', $msg));
+t_ok('a scheduled day report builds this message', report_schedule_build_message(['report_key' => 'day_full', 'location_id' => null, 'name' => 'x']) === day_report_message());
+t_ok('a schedule with a send hour waits for it', strpos(file_get_contents(__DIR__ . '/../includes/cron_jobs.php'), "(int)date('G') < (int)\$sch['send_hour']") !== false);
+t_ok('Update sets up the 10 PM report once, to the admin\'s mobile', strpos(file_get_contents(__DIR__ . '/../includes/dbmigrate.php'), "'day_full', 'daily', ?, ?, 22)") !== false);
+t_eq('a bill note is printed small at the very bottom (not under the customer name)', bill_foot_note(['notes' => "Harpalsinh Jadeja\n95373 35656"]), '  |  Harpalsinh Jadeja 95373 35656', 0);
+t_eq('no note, nothing extra at the bottom', bill_foot_note(['notes' => '']), '', 0);
+foreach (['includes/pdf.php', 'includes/billimage.php'] as $f)
+    t_ok("$f puts the note in the bottom line", strpos(file_get_contents(__DIR__ . "/../$f"), "computer generated invoice.' . bill_foot_note(\$sale)") !== false);

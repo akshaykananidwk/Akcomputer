@@ -26,6 +26,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'adjust') {
     redirect('item_view.php?id=' . $id);
 }
 
+// Delete a manual adjustment: stock only moves through adjust_stock(), so the
+// adjustment is taken back by an equal and opposite entry pointing at it. The
+// pair then nets to nothing and both drop out of the list below; the stock
+// ledger keeps both rows, so the history can still be traced.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'undo_adjust') {
+    require_perm('stock.adjust');
+    $adj = row("SELECT * FROM stock_ledger WHERE id = ? AND item_id = ? AND ref_type = 'manual_adjust'", [(int)post('lid'), $id]);
+    $back = 'item_view.php?id=' . $id;
+    if (!$adj) { flash('That adjustment was not found.', 'error'); redirect($back); }
+    if (val("SELECT id FROM stock_ledger WHERE ref_type = 'manual_adjust_undo' AND ref_id = ? LIMIT 1", [$adj['id']])) { flash('That adjustment is already deleted.', 'error'); redirect($back); }
+    if ($item['serial_tracked']) { flash('This item has serial numbers: correct it from Stock → Adjust with the serial number, so the serial is fixed too.', 'error'); redirect($back); }
+    if (is_period_locked(substr($adj['created_at'], 0, 10))) { flash(period_lock_message(), 'error'); redirect($back); }
+    // Where it comes back from: a "+" adjustment is taken back from its own place first; what
+    // that place no longer holds (sold from there, or it was below zero before) comes from the
+    // places that do hold the item, biggest first. The item's total is never pushed below zero.
+    $note = 'Deleted adjustment #' . $adj['id'] . ($adj['note'] !== '' ? ' (' . $adj['note'] . ')' : '');
+    $moves = [];
+    if ($adj['change_qty'] > 0) {
+        $need = (float)$adj['change_qty'];
+        $byLoc = all('SELECT s.location_id, s.qty, l.name FROM stock s LEFT JOIN locations l ON l.id = s.location_id WHERE s.item_id = ? AND s.qty > 0.0001
+                      ORDER BY (s.location_id = ?) DESC, s.qty DESC', [$id, $adj['location_id']]);
+        foreach ($byLoc as $r) {
+            if ($need <= 0.0001) break;
+            $take = min($need, (float)$r['qty']);
+            $moves[] = [(int)$r['location_id'], $take, $r['name'] ?: 'location #' . $r['location_id']];
+            $need -= $take;
+        }
+        if ($need > 0.0001) {
+            $total = (float)val('SELECT COALESCE(SUM(qty),0) FROM stock WHERE item_id = ?', [$id]);
+            flash('Only ' . (float)$total . ' ' . $item['unit'] . ' of this item is in stock anywhere - taking back +' . (float)$adj['change_qty'] . ' would make it negative. Check the later sales first.', 'error');
+            redirect($back);
+        }
+    } else {
+        $moves[] = [(int)$adj['location_id'], (float)$adj['change_qty'], (string)val('SELECT name FROM locations WHERE id = ?', [$adj['location_id']])];
+    }
+    foreach ($moves as [$lc, $q]) adjust_stock($id, $lc, -$q, 'manual_adjust_undo', (int)$adj['id'], $note);
+    $where = implode(', ', array_map(fn($m) => $m[2] . ' ' . ($m[1] > 0 ? '−' : '+') . (float)abs($m[1]), $moves));
+    log_activity('stock_adjust_undo', "item=$id ledger#{$adj['id']} qty={$adj['change_qty']} loc={$adj['location_id']} taken: $where note=" . $adj['note']);
+    flash('Adjustment deleted (' . $where . '). The item\'s stock is back to what it would be without it.');
+    redirect($back);
+}
+
 $locations = all('SELECT * FROM locations WHERE is_active = 1 ORDER BY name');
 $stockQty = (float)val('SELECT COALESCE(SUM(qty),0) FROM stock WHERE item_id = ?', [$id]);
 $staffQty = (float)val('SELECT COALESCE(SUM(qty),0) FROM staff_stock WHERE item_id = ?', [$id]);
@@ -64,6 +106,9 @@ foreach ($raw as $le) {
         elseif (in_array($le['ref_type'], ['sales_return', 'sales_return_delete'], true)) $fam = 'sales_return';
         elseif (in_array($le['ref_type'], ['purchase_return', 'purchase_return_delete'], true)) $fam = 'purchase_return';
     }
+    // a deleted manual adjustment and its undo are one pair that nets to nothing
+    if ($le['ref_type'] === 'manual_adjust') { $fam = 'adjust'; $le['ref_id'] = $le['id']; }
+    elseif ($le['ref_type'] === 'manual_adjust_undo' && $le['ref_id']) $fam = 'adjust';
     $key = $fam ? $fam . ':' . $le['ref_id'] : 'row:' . $le['id'];
     if (!isset($groups[$key])) {
         $groups[$key] = ['fam' => $fam, 'ref_id' => (int)$le['ref_id'], 'qty' => 0.0, 'created_at' => $le['created_at'],
@@ -77,7 +122,8 @@ $ledger = [];
 foreach ($groups as $g) {
     if ($g['fam'] && abs($g['qty']) < 0.001) continue; // bill deleted / item edited off - nothing net happened
     $le = ['type_label' => null, 'ref_no' => null, 'party_name' => null, 'status' => null, 'price' => null,
-           'link' => null, 'change_qty' => $g['qty'], 'created_at' => $g['created_at'], 'date_only' => false];
+           'link' => null, 'change_qty' => $g['qty'], 'created_at' => $g['created_at'], 'date_only' => false,
+           'undo_id' => $g['fam'] === 'adjust' ? $g['ref_id'] : null];
     if ($g['fam'] === 'sale') {
         $s = row('SELECT invoice_no, customer_name, sale_date, status, is_cancelled FROM sales WHERE id = ?', [$g['ref_id']]);
         if (!$s) continue; // deleted bill with stray net - nothing to open
@@ -113,6 +159,7 @@ foreach ($groups as $g) {
         if ($pr) { $le['created_at'] = $pr['return_date']; $le['date_only'] = true; }
     } else {
         $le['type_label'] = $typeLabels[$g['ref_type']] ?? ucfirst(str_replace('_', ' ', $g['ref_type']));
+        if ($g['fam'] === 'adjust') $le['type_label'] = 'Adjustment';
         $le['party_name'] = $g['loc_name'] ?: ($g['user_name'] ? 'Staff: ' . $g['user_name'] : null);
         $le['ref_no'] = $g['note'];
     }
@@ -336,7 +383,7 @@ include __DIR__ . '/includes/header.php';
   <h3>Transactions</h3>
   <div class="table-wrap" style="box-shadow:none">
   <table>
-    <thead><tr><th>Type</th><th>Invoice/Ref No.</th><th>Name</th><th>Date</th><th class="num">Quantity</th><th class="num">Price/Unit</th><th>Status</th></tr></thead>
+    <thead><tr><th>Type</th><th>Invoice/Ref No.</th><th>Name</th><th>Date</th><th class="num">Quantity</th><th class="num">Price/Unit</th><th>Status</th><th></th></tr></thead>
     <tbody>
     <?php foreach ($ledger as $le): ?>
     <tr<?= $le['link'] ? ' style="cursor:pointer" onclick="location.href=\'' . e($le['link']) . '\'"' : '' ?>>
@@ -347,8 +394,11 @@ include __DIR__ . '/includes/header.php';
       <td class="num" style="color:<?= $le['change_qty'] >= 0 ? 'var(--ok)' : 'var(--bad)' ?>"><?= $le['change_qty'] > 0 ? '+' : '' ?><?= (float)$le['change_qty'] ?> <?= e($item['unit']) ?></td>
       <td class="num"><?= $le['price'] !== null ? '₹' . money($le['price']) : '-' ?></td>
       <td><?= $le['status'] ? status_badge($le['status']) : '-' ?></td>
+      <td><?php if ($le['undo_id'] && can('stock.adjust') && !$item['serial_tracked']): ?>
+        <form method="post" onsubmit="return confirm('Delete this adjustment (<?= $le['change_qty'] > 0 ? '+' : '' ?><?= (float)$le['change_qty'] ?> <?= e($item['unit']) ?>)? The stock goes back to what it was before it.')"><?= csrf_field() ?><input type="hidden" name="do" value="undo_adjust"><input type="hidden" name="lid" value="<?= (int)$le['undo_id'] ?>"><button class="btn btn-sm btn-danger" type="submit" title="Delete this adjustment">🗑 Delete</button></form>
+      <?php endif; ?></td>
     </tr>
-    <?php endforeach; if (!$ledger): ?><tr><td colspan="7" class="muted">No transactions.</td></tr><?php endif; ?>
+    <?php endforeach; if (!$ledger): ?><tr><td colspan="8" class="muted">No transactions.</td></tr><?php endif; ?>
     </tbody>
   </table>
   </div>

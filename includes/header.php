@@ -4,12 +4,13 @@ $page_title = $page_title ?? 'AK Computer';
 $app_name = setting('app_name', 'AK Computer');
 
 $_navMenu = nav_menu();
+$_isSuper = function_exists('is_super_admin') && is_super_admin();   // the platform's login: no shop figures anywhere
 
 // Notification bell: a small real, aggregated count (not decorative) - low
 // stock items + this staff member's pending handovers + overdue unpaid
 // bills, each gated by the same permission that page itself requires.
 $_notifItems = [];
-if ($u) {
+if ($u && !$_isSuper) {
     if (can('stock.view')) {
         $_lowStock = (int)val("SELECT COUNT(*) FROM (SELECT i.id, i.min_stock, COALESCE(SUM(s.qty),0) q FROM items i LEFT JOIN stock s ON s.item_id = i.id
                                WHERE i.is_active = 1 AND i.item_type <> 'service' AND i.min_stock > 0 GROUP BY i.id, i.min_stock HAVING q < i.min_stock) x");
@@ -22,7 +23,7 @@ if ($u) {
         if ($_overdue) $_notifItems[] = ['label' => $_overdue . ' bill(s) overdue', 'href' => 'payments.php'];
     }
 }
-if ($u) {
+if ($u && !$_isSuper) {
     try {
         $_chatNew = (int)val('SELECT COUNT(*) FROM chat_messages WHERE from_user <> ? AND (to_user IS NULL OR to_user = ?) AND id > COALESCE((SELECT last_id FROM chat_reads WHERE user_id = ?), 0)',
                              [$u['id'], $u['id'], $u['id']]);
@@ -69,7 +70,7 @@ $_uiClass = trim(($_ui['text'] !== 'normal' ? 't-' . $_ui['text'] : '') . ($_ui[
 <header class="topbar">
   <button class="menu-btn" id="menuBtn" aria-label="Menu"><?= icon('menu', 22) ?></button>
   <div class="topbar-title"><?= e($page_title) ?></div>
-  <div class="topbar-search no-print">
+  <div class="topbar-search no-print"<?= $_isSuper ? ' style="display:none"' : '' ?>>
     <?= icon('search', 16) ?>
     <input type="text" id="navSearch" placeholder="Search menu..." autocomplete="off">
     <div class="topbar-search-results" id="navSearchResults"></div>
@@ -89,9 +90,10 @@ $_uiClass = trim(($_ui['text'] !== 'normal' ? 't-' . $_ui['text'] : '') . ($_ui[
     <div class="topbar-avatar" id="avatarBtn" title="<?= e($u['name']) ?>">
       <?= e(mb_strtoupper(mb_substr($u['name'], 0, 1))) ?>
       <div class="avatar-panel" id="avatarPanel">
-        <div class="avatar-panel-name"><?= e($u['name']) ?><span><?= e($u['role_name']) ?> · <?= e($u['location_name']) ?></span></div>
+        <div class="avatar-panel-name"><?= e($u['name']) ?><span><?= $_isSuper ? '👑 Super Admin' : e($u['role_name']) . ' · ' . e($u['location_name']) ?></span></div>
         <a href="my_account.php"><?= icon('gear', 16) ?> My Account</a>
-        <a href="my_account.php?tab=display">🌐 <span>Display &amp; language</span></a>
+        <!-- the live online store's home page (Display & language is under My Account) -->
+        <?php if (!$_isSuper): ?><a href="catalog.php" target="_blank" rel="noopener">🌐 <span>Live Website</span></a><?php endif; ?>
         <button type="button" id="themeToggleBtn" data-theme="<?= e($_theme) ?>"><?= icon('moon', 16) ?> <span id="themeToggleLabel"><?= $_theme === 'dark' ? 'Light Mode' : ($_theme === 'light' ? 'Auto Theme' : 'Dark Mode') ?></span></button>
         <a href="logout.php" onclick="return confirm('Logout?')"><?= icon('log-out', 16) ?> Logout</a>
       </div>
@@ -101,13 +103,13 @@ $_uiClass = trim(($_ui['text'] !== 'normal' ? 't-' . $_ui['text'] : '') . ($_ui[
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
 <nav class="sidebar" id="sidebar">
   <div class="sidebar-head">
-    <div class="sidebar-avatar">🏪</div>
+    <div class="sidebar-avatar"><?= $_isSuper ? '👑' : '🏪' ?></div>
     <div>
-      <div class="sidebar-appname"><?= e($app_name) ?></div>
-      <div class="sidebar-username"><?= e($u['name']) ?> · <?= e($u['role_name']) ?><br><?= e($u['location_name']) ?></div>
+      <div class="sidebar-appname"><?= $_isSuper ? 'Super Admin' : e($app_name) ?></div>
+      <div class="sidebar-username"><?= $_isSuper ? e($u['name']) . '<br>All shops on this software' : e($u['name']) . ' · ' . e($u['role_name']) . '<br>' . e($u['location_name']) ?></div>
     </div>
   </div>
-  <div class="sidebar-search no-print">
+  <div class="sidebar-search no-print"<?= $_isSuper ? ' style="display:none"' : '' ?>>
     <?= icon('search', 16) ?>
     <input type="text" id="sidebarSearch" placeholder="Search parties, items, bills..." autocomplete="off">
   </div>
@@ -144,6 +146,7 @@ $_uiClass = trim(($_ui['text'] !== 'normal' ? 't-' . $_ui['text'] : '') . ($_ui[
   <div class="sidebar-foot">v<?= e(setting('app_version', '2.2.0')) ?></div>
 </nav>
 
+<?php if (!$_isSuper): ?>
 <!-- quick action sheet (center + button) -->
 <div class="sheet-overlay" id="sheetOverlay"></div>
 <div class="action-sheet" id="actionSheet">
@@ -174,6 +177,7 @@ $_uiClass = trim(($_ui['text'] !== 'normal' ? 't-' . $_ui['text'] : '') . ($_ui[
     <?php endforeach; ?>
   </div>
 </div>
+<?php endif; ?>
 <?php endif; ?>
 <script>var CSRF_TOKEN = <?= json_encode(csrf_token()) ?>;<?php if ($_ui['lang'] !== 'en' && ($_dict = i18n_dict($_ui['lang']))): ?> var I18N = <?= json_encode($_dict, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;<?php endif; ?></script>
 <script src="assets/app.js?v=<?= asset_v('app.js') ?>"></script>

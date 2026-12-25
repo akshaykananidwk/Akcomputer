@@ -12,15 +12,15 @@ $co = seo_company();
 $services = seo_services();
 $slug = seo_slug(get('s'));
 $sv = $slug !== '' ? ($services[$slug] ?? null) : null;
-if ($slug !== '' && !$sv) { header('HTTP/1.1 404 Not Found'); die('<meta charset="utf-8"><p style="font-family:sans-serif;text-align:center;margin-top:60px">Service not found. <a href="services.php">← Services</a></p>'); }
+if ($slug !== '' && !$sv) { require_once __DIR__ . '/includes/store_ui.php'; store_404('Service'); }
 
 site_visit_track('service');
 
 $curl = $sv ? seo_service_url($slug) : base_url('services.php');
 $title = $sv ? $sv['title'] : 'Computer, CCTV & IT Services in ' . shop_place() . ' | ' . $app_name;
-$metaDesc = $sv ? $sv['desc'] : 'Computer repair, laptop repair, CCTV installation, networking, printer service, data recovery, AMC and internet connection in ' . shop_place() . ' — all IT services by ' . $app_name . '.';
+$metaDesc = $sv ? $sv['desc'] : 'Computer and laptop repair, CCTV installation, networking, printer service, data recovery and AMC in ' . shop_place() . ' by ' . $app_name . '.';
 ?><!DOCTYPE html>
-<html lang="gu">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -32,48 +32,64 @@ $metaDesc = $sv ? $sv['desc'] : 'Computer repair, laptop repair, CCTV installati
 <meta property="og:title" content="<?= e($title) ?>">
 <meta property="og:description" content="<?= e(mb_substr($metaDesc, 0, 200)) ?>">
 <meta property="og:url" content="<?= e($curl) ?>">
-<link rel="icon" href="<?= e(base_url('assets/icon.svg')) ?>" type="image/svg+xml">
-<link rel="stylesheet" href="<?= e(base_url('assets/style.css')) ?>?v=<?= asset_v('style.css') ?>">
+<link rel="icon" href="<?= e(base_url('favicon.ico')) ?>" sizes="32x32"><link rel="icon" href="<?= e(base_url('assets/store-icon.svg')) ?>" type="image/svg+xml">
+<meta property="og:image" content="<?= e(base_url('assets/og-image.png')) ?>"><meta name="twitter:card" content="summary_large_image">
 <?= seo_public_css() ?>
 <?= seo_localbusiness_jsonld() ?>
-<?php if ($sv): ?>
+<?php if ($sv): $more = seo_service_more($slug); $allFaqs = $sv['faqs'] + $more['faqs']; ?>
 <?= seo_jsonld([
-    '@context' => 'https://schema.org', '@type' => 'Service',
-    'name' => $sv['name'] . ' — ' . shop_city(), 'serviceType' => $sv['name'],
-    'areaServed' => ['@type' => 'City', 'name' => shop_city()],
-    'provider' => ['@type' => 'ElectronicsStore', 'name' => $app_name, 'telephone' => (string)$co['phone'],
-                   'address' => ['@type' => 'PostalAddress', 'streetAddress' => (string)$co['address'],
-                                 'addressLocality' => shop_city(), 'addressRegion' => setting('shop_state', tenant_active() ? '' : 'Gujarat'), 'addressCountry' => 'IN']],
+    '@context' => 'https://schema.org', '@type' => 'Service', '@id' => $curl . '#service',
+    'name' => $sv['name'] . ' in ' . shop_city(), 'serviceType' => $sv['name'], 'description' => $sv['desc'], 'url' => $curl,
+    'areaServed' => seo_area_served(), 'provider' => ['@id' => seo_store_id()],
 ]) ?>
-<?= seo_faq_jsonld($sv['faqs']) ?>
-<?= seo_breadcrumbs([[$app_name, base_url('catalog.php')], ['Services', base_url('services.php')], [$sv['name']]]) ?>
+<?= seo_faq_jsonld($allFaqs) ?>
+<?= seo_breadcrumbs([[$app_name, base_url('') . '/'], ['Services', base_url('services.php')], [$sv['name']]]) ?>
+<?php else: ?>
+<?= seo_breadcrumbs([[$app_name, base_url('') . '/'], ['Services']]) ?>
+<?= seo_jsonld(['@context' => 'https://schema.org', '@type' => 'ItemList', 'name' => 'Services at ' . $app_name, 'itemListElement' => array_map(fn($k, $i) => ['@type' => 'ListItem', 'position' => $i + 1, 'name' => $services[$k]['name'], 'url' => seo_service_url($k)], array_keys($services), array_keys(array_keys($services)))]) ?>
 <?php endif; ?>
 </head>
 <body>
-<?= seo_public_header() ?>
-<div class="crumbs"><a href="<?= e(base_url('catalog.php')) ?>">Store</a> › <?php if ($sv): ?><a href="<?= e(base_url('services.php')) ?>">Services</a> › <?= e($sv['name']) ?><?php else: ?>Services<?php endif; ?></div>
+<?= seo_public_header('Services') ?>
+<div class="crumbs"><a href="<?= e(store_home_url()) ?>">Home</a> › <?php if ($sv): ?><a href="<?= e(base_url('services.php')) ?>">Services</a> › <?= e($sv['name']) ?><?php else: ?>Services<?php endif; ?></div>
 
 <div class="swrap">
 <?php if ($sv): ?>
   <div class="scard">
     <h1><?= $sv['emoji'] ?> <?= e($sv['name']) ?> in <?= e(shop_place()) ?></h1>
     <?php foreach ($sv['paras'] as $p): ?><p><?= e($p) ?></p><?php endforeach; ?>
+    <?php if (seo_areas()): ?><p><strong>Areas we serve:</strong> <?= e(implode(', ', array_merge([shop_city()], seo_areas()))) ?>.</p><?php endif; ?>
     <div class="chips" style="margin-top:14px">
-      <?php foreach ($sv['points'] as $pt): ?><a href="<?= e($curl) ?>" onclick="return false" style="cursor:default">✔ <?= e($pt) ?></a><?php endforeach; ?>
+      <?php foreach ($sv['points'] as $pt): ?><span style="cursor:default">✔ <?= e($pt) ?></span><?php endforeach; ?>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
       <?php if ($waShop): ?>
-      <a class="btn btn-success" href="https://wa.me/<?= e($waShop) ?>?text=<?= rawurlencode('Hello! I would like ' . $sv['name'] . ' I would like to talk about it.') ?>" rel="noopener">💬 Ask on WhatsApp</a>
+      <a class="btn btn-success" href="https://wa.me/<?= e($waShop) ?>?text=<?= rawurlencode('Hello! I would like to ask about ' . $sv['name'] . '.') ?>" rel="noopener">💬 Ask on WhatsApp</a>
       <?php endif; ?>
       <?php if ($co['phone']): ?><a class="btn btn-outline" href="tel:<?= e(preg_replace('/\D/', '', $co['phone'])) ?>">📞 <?= e($co['phone']) ?></a><?php endif; ?>
     </div>
   </div>
+  <?php if ($more['steps']): ?><div class="scard">
+    <h2>How it works</h2>
+    <ol style="padding-left:20px;line-height:1.7"><?php foreach ($more['steps'] as $st): ?><li><?= e($st) ?></li><?php endforeach; ?></ol>
+    <?php if ($more['send']): ?><h3 style="margin-top:12px;font-size:16px">What to send us on WhatsApp for a quote</h3>
+    <ul style="padding-left:20px;line-height:1.7"><?php foreach ($more['send'] as $st): ?><li><?= e($st) ?></li><?php endforeach; ?></ul><?php endif; ?>
+    <p class="muted" style="font-size:13.5px">Prices depend on the job: we always send a written quotation first, and the work starts only after you agree.</p>
+  </div><?php endif; ?>
+  <?php require_once __DIR__ . '/includes/guides.php'; $gl = array_intersect_key(guides(), array_flip($more['guides']));
+    $relCats = $more['cats'] !== '' ? array_slice(array_values(array_filter(seo_cats(), fn($cc) => preg_match($more['cats'], $cc['name']) && seo_slug($cc['name']) !== '' && (float)$cc['pmax'] > 0)), 0, 8) : [];
+    if ($gl || $relCats): ?><div class="scard">
+    <h2>Products and guides</h2>
+    <?php if ($relCats): ?><div class="chips"><?php foreach ($relCats as $cc): ?><a href="<?= e(seo_cat_url($cc['name'])) ?>"><?= e(str_replace(' | ', ' & ', $cc['name'])) ?> (<?= (int)$cc['n'] ?>)</a><?php endforeach; ?></div><?php endif; ?>
+    <?php if ($gl): ?><ul style="padding-left:20px;line-height:1.7;margin-top:10px"><?php foreach ($gl as $gs => $gg): ?><li><a href="<?= e(guide_url($gs)) ?>"><?= e($gg['h1']) ?></a></li><?php endforeach; ?></ul><?php endif; ?>
+  </div><?php endif; ?>
   <div class="scard faq">
-    <h2>❓ FAQ</h2>
-    <?php foreach ($sv['faqs'] as $q => $a): ?>
+    <h2>❓ Questions people ask</h2>
+    <?php foreach ($allFaqs as $q => $a): ?>
     <details><summary><?= e($q) ?></summary><p><?= e($a) ?></p></details>
     <?php endforeach; ?>
   </div>
+  <?= seo_visit_block() ?>
   <div class="scard">
     <h2>Other services</h2>
     <div class="chips">
@@ -84,9 +100,10 @@ $metaDesc = $sv ? $sv['desc'] : 'Computer repair, laptop repair, CCTV installati
   </div>
 <?php else: ?>
   <div class="scard">
-    <h1>🛠️ Our Services — <?= e($app_name) ?>, <?= e(shop_city()) ?></h1>
+    <h1>🛠️ Our Services — <?= e($app_name) ?>, <?= e(shop_place()) ?></h1>
     <p>Computers, laptops, CCTV, printers and all networking services in one place in <?= e(shop_place()) ?>. Click any service below for details.</p>
   </div>
+  <?= seo_visit_block() ?>
   <div class="pgrid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
     <?php foreach ($services as $s2 => $d2): ?>
     <a class="pcard" href="<?= e(seo_service_url($s2)) ?>" style="padding:16px">

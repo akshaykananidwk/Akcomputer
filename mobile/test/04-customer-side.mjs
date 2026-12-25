@@ -77,6 +77,16 @@ await p.click('#ct_go'); await p.waitForTimeout(400);
 ok('...and one with no mobile number too', /mobile/i.test(await p.locator('#ct_err').textContent()));
 await p.fill('#ct_mob', '9876500123');
 await p.fill('#ct_addr', 'Dwarka');
+await p.click('#ct_go'); await p.waitForTimeout(300);
+ok('...and one with no PIN code: the delivery charge depends on it', /PIN code/.test(await p.locator('#ct_err').textContent()));
+const rule = await p.evaluate(() => DB.meta('delivery', null)), goods = await p.evaluate(() => Shop.total());
+const shown = async pin => { await p.fill('#ct_pin', pin); return (await p.locator('#ct_tot').textContent()).replace(/\s+/g, ' '); };
+if (rule) {
+  ok('a far PIN code pays the courier charge, shown before ordering', /Courier charge/.test(await shown('360001')) && await p.evaluate(() => Shop.ship()) === rule.charge, await shown('360001'));
+  ok('...a free PIN code does not', !rule.free_pins.length || /DeliveryFree/.test(await shown(rule.free_pins[0])), rule.free_pins[0]);
+  await p.click('#ct_pick'); ok('...and pickup has no delivery line and no address box', await p.locator('#ct_where').isHidden() && !/Courier|Delivery/.test(await p.locator('#ct_tot').textContent())); await p.click('#ct_del');
+}
+await p.fill('#ct_pin', '360001');
 await p.click('#ct_go'); await p.waitForTimeout(1200);
 const off = await p.evaluate(async () => ({
   q: (await DB.all('outbox')).length,
@@ -95,8 +105,9 @@ await p.evaluate(() => window.dispatchEvent(new Event('online')));
 await p.waitForTimeout(4000);
 const sent = await p.evaluate(async () => {
   const o = (await DB.all('docs')).filter(d => d.kind === 'order')[0];
-  return { q: (await DB.all('outbox')).length, no: o && o.order_no, synced: o && o.synced };
+  return { q: (await DB.all('outbox')).length, no: o && o.order_no, synced: o && o.synced, total: o && o.total, ship: o && o.ship };
 });
+if (rule) ok('the phone and the shop have the same total, courier charge included', Math.abs(sent.total - goods - rule.charge) < 0.01 && sent.ship === rule.charge, sent.total);
 ok('the queue emptied', sent.q === 0, 'queue=' + sent.q);
 ok('and the order came back with its number', !!sent.no, sent.no);
 

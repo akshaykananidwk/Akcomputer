@@ -28,6 +28,8 @@ function seo_price_url($it) {
 function seo_cat_url($name)   { $s = seo_slug($name);  return $s ? base_url('c/' . $s) : base_url('catalog.php'); }
 function seo_brand_url($name) { $s = seo_slug($name);  return $s ? base_url('b/' . $s) : base_url('catalog.php'); }
 function seo_service_url($slug) { return base_url('s/' . $slug); }
+/** The store's home: the site root for visitors (staff see their dashboard there, so they keep catalog.php). */
+function store_home_url() { return current_user() ? base_url('catalog.php') : base_url('') . '/'; }
 
 /** Default company (address/phone) for LocalBusiness markup + footer. */
 function seo_company() {
@@ -37,6 +39,36 @@ function seo_company() {
 }
 
 /** Website categories (only ones that actually have live products). */
+/** The words of a category address that carry meaning ("printer-accessories" -> printer). */
+function seo_cat_words($slug) {
+    $syn = ['charger' => 'adaptor', 'adapter' => 'adaptor', 'refill' => 'bottle', 'drive' => 'disk', 'memory' => 'ram', 'card' => 'sd', 'cam' => 'camera', 'cartridge' => 'toner', 'onu' => 'fiber'];
+    $out = [];
+    foreach (explode('-', seo_slug($slug)) as $w) {
+        if (strlen($w) > 3) $w = preg_replace('/s$/', '', $w);
+        if ($w === '' || in_array($w, ['and', 'the', 'for', 'with', 'other', 'accessorie', 'accessory'], true)) continue;
+        $out[$syn[$w] ?? $w] = 1;
+    }
+    return array_keys($out);
+}
+
+/** A category address that no longer exists (renamed or merged): the live category that
+ *  shares the most words with it, or the main category when several of its own tie.
+ *  Returns the URL to send the visitor (and Google) to, or '' when nothing is close.
+ *  $cats: [['name' =>, 'parent' =>, 'n' =>], ...] */
+function seo_cat_closest($slug, array $cats) {
+    $want = seo_cat_words($slug); if (!$want) return '';
+    $best = 0; $hits = [];
+    foreach ($cats as $c) {
+        $score = count(array_intersect($want, seo_cat_words($c['name'])));
+        if ($score > $best) { $best = $score; $hits = [$c]; } elseif ($score && $score === $best) $hits[] = $c;
+    }
+    if (!$hits) return '';
+    $parents = array_unique(array_map(fn($h) => (string)$h['parent'], $hits));
+    if (count($hits) > 1 && count($parents) === 1 && $parents[0] !== '' && seo_slug($parents[0]) !== '') return seo_cat_url($parents[0]);
+    usort($hits, fn($a, $b) => $b['n'] <=> $a['n']);
+    return seo_cat_url($hits[0]['name']);
+}
+
 function seo_cats() {
     static $c = null;
     if ($c === null) $c = all('SELECT c.name, COUNT(*) n, MIN(i.selling_price) pmin, MAX(i.selling_price) pmax
@@ -71,21 +103,93 @@ function seo_breadcrumbs($crumbs) {
     return seo_jsonld(['@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => $items]);
 }
 
-function seo_localbusiness_jsonld() {
+/** The nearby towns the shop really serves, as the owner typed them (Settings → store). */
+function seo_areas() {
+    $city = mb_strtolower(trim((string)shop_city()));
+    $out = [];
+    foreach (preg_split('/[,\n]+/', (string)setting('store_areas', '')) as $a) {
+        $a = trim(preg_replace('/\s+/', ' ', strip_tags($a)));
+        if ($a !== '' && mb_strlen($a) <= 40 && mb_strtolower($a) !== $city && !isset($out[mb_strtolower($a)])) $out[mb_strtolower($a)] = $a;   // the first spelling stays
+    }
+    return array_slice(array_values($out), 0, 20);
+}
+/** schema.org areaServed: the shop's own town, then the towns it serves. */
+function seo_area_served() {
+    return array_map(fn($n) => ['@type' => 'City', 'name' => $n], array_values(array_filter(array_merge([shop_city()], seo_areas()))));
+}
+
+/** The one id the shop has in every piece of structured data (seller, provider, author, publisher point at it). */
+function seo_store_id() { return base_url('') . '/#store'; }
+function seo_site_id()  { return base_url('') . '/#website'; }
+/** The official profile pages the owner listed in Settings (only real, working ones). */
+function seo_same_as() { return array_values(array_filter(array_map('trim', preg_split('/\s+/', (string)setting('store_same_as', ''))), fn($u) => preg_match('#^https://#', $u))); }
+/** Street part of the address, without the town / state / PIN that have their own fields. */
+function seo_street_address() {
+    $a = trim((string)(seo_company()['address'] ?? ''));
+    $a = preg_replace('/[,\s]*(?<!\d)[1-9]\d{5}(?!\d)\s*$/', '', $a);
+    foreach ([setting('shop_state', tenant_active() ? '' : 'Gujarat'), shop_city()] as $w) if ($w !== '') $a = preg_replace('/[,\s]*' . preg_quote($w, '/') . '\s*$/i', '', $a);
+    return trim($a, " ,");
+}
+/** A link that opens the shop in Google Maps: the owner's own link, else the map point, else the address. */
+function seo_map_link() {
+    if (($u = trim((string)setting('store_map_url', ''))) !== '') return $u;
+    if (($g = trim((string)setting('store_geo', ''))) !== '') return 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode($g);
+    $co = seo_company(); $q = trim(setting('app_name', 'AK Computer') . ', ' . ($co['address'] ?: shop_place()));
+    return 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode($q);
+}
+/** The shop as one schema.org node (ComputerStore). */
+function seo_store_node() {
     $co = seo_company();
     $app = setting('app_name', 'AK Computer');
     $wa = wa_normalize_number(setting('wa_shop_number'));
-    return seo_jsonld([
-        '@context' => 'https://schema.org', '@type' => 'ElectronicsStore',
-        'name' => $app, 'url' => base_url('catalog.php'),
-        'image' => base_url('assets/icon.svg'),
-        'telephone' => $co['phone'] ?: ($wa ? '+' . $wa : ''),
-        'email' => $co['email'] ?: setting('company_email', ''),
-        'address' => ['@type' => 'PostalAddress', 'streetAddress' => (string)$co['address'],
-                      'addressLocality' => shop_city(), 'addressRegion' => setting('shop_state', tenant_active() ? '' : 'Gujarat'), 'addressCountry' => 'IN'],
-        'priceRange' => '₹₹',
-        'openingHours' => 'Mo-Su 09:00-21:00',
-    ]);
+    $tel = phone_e164($co['phone'] ?: ($wa ?: ''));
+    $node = ['@type' => tenant_active() ? 'Store' : ['ComputerStore', 'ElectronicsStore'], '@id' => seo_store_id(),
+        'name' => $app, 'url' => base_url('') . '/',
+        'image' => base_url('assets/og-image.png'), 'logo' => base_url('assets/store-icon-512.png')];
+    if ($tel !== '') $node['telephone'] = $tel;
+    if (($em = $co['email'] ?: setting('company_email', '')) !== '') $node['email'] = $em;
+    $node['address'] = array_filter(['@type' => 'PostalAddress', 'streetAddress' => seo_street_address(), 'addressLocality' => shop_city(),
+        'addressRegion' => setting('shop_state', tenant_active() ? '' : 'Gujarat'), 'postalCode' => store_pincode(), 'addressCountry' => 'IN'], fn($v) => $v !== '');
+    if (($g = trim((string)setting('store_geo', ''))) !== '' && strpos($g, ',') !== false) { [$la, $lo] = explode(',', $g); $node['geo'] = ['@type' => 'GeoCoordinates', 'latitude' => (float)$la, 'longitude' => (float)$lo]; }
+    $node['hasMap'] = seo_map_link();
+    $spec = [];
+    $full = ['Mo' => 'Monday', 'Tu' => 'Tuesday', 'We' => 'Wednesday', 'Th' => 'Thursday', 'Fr' => 'Friday', 'Sa' => 'Saturday', 'Su' => 'Sunday'];
+    foreach (store_hours_rules() as [$d, $o, $c]) $spec[] = ['@type' => 'OpeningHoursSpecification', 'dayOfWeek' => array_map(fn($x) => 'https://schema.org/' . $full[$x], $d), 'opens' => $o, 'closes' => $c];
+    if ($spec) $node['openingHoursSpecification'] = $spec;
+    if ($co['gstin'] ?? '') $node['taxID'] = $co['gstin'];
+    if (($fy = (int)setting('store_founded', '')) > 0) $node['foundingDate'] = (string)$fy;
+    if ($sa = seo_same_as()) $node['sameAs'] = $sa;
+    $node['priceRange'] = '₹₹';
+    if (seo_areas()) $node['areaServed'] = seo_area_served();
+    return $node;
+}
+/** Store + WebSite in one @graph - the same block on every public page. */
+function seo_localbusiness_jsonld() {
+    return seo_jsonld(['@context' => 'https://schema.org', '@graph' => [
+        seo_store_node(),
+        ['@type' => 'WebSite', '@id' => seo_site_id(), 'name' => setting('app_name', 'AK Computer'), 'url' => base_url('') . '/', 'inLanguage' => 'en-IN', 'publisher' => ['@id' => seo_store_id()]],
+    ]]);
+}
+/** A short reference to the shop for seller / provider / author / publisher. */
+function seo_store_ref() { return ['@type' => 'Organization', '@id' => seo_store_id(), 'name' => setting('app_name', 'AK Computer')]; }
+
+/** Visible "Visit / call / directions / hours" block (home page, About, services). */
+function seo_visit_block() {
+    $co = seo_company(); $wa = wa_normalize_number(setting('wa_shop_number'));
+    $ph = trim((string)$co['phone']) ?: ($wa ? '+' . $wa : '');
+    ob_start(); ?>
+<div class="panel visit" style="display:grid;gap:6px;font-size:14px;line-height:1.5">
+  <h2 style="font-size:17px;margin:0">Visit <?= e(setting('app_name', 'AK Computer')) ?>, <?= e(shop_place()) ?></h2>
+  <?php if (trim((string)$co['address']) !== ''): ?><p style="margin:0">📍 <?= e($co['address']) ?></p><?php endif; ?>
+  <?php if (store_hours_text() !== ''): ?><p style="margin:0">🕘 Open <?= e(store_hours_text()) ?></p><?php endif; ?>
+  <p style="margin:4px 0 0;display:flex;gap:8px;flex-wrap:wrap">
+    <?php if ($ph !== ''): ?><a class="btn" href="tel:<?= e(phone_e164($ph)) ?>">📞 Call <?= e($ph) ?></a><?php endif; ?>
+    <a class="btn ghost" href="<?= e(seo_map_link()) ?>" target="_blank" rel="noopener">🧭 Directions</a>
+    <?php if (($rv = trim((string)setting('store_review_url', ''))) !== ''): ?><a class="btn ghost" href="<?= e($rv) ?>" target="_blank" rel="noopener">⭐ Review us on Google</a><?php endif; ?>
+    <?php if (basename($_SERVER["SCRIPT_NAME"] ?? "") !== "about.php"): ?><a class="btn ghost" href="<?= e(base_url("about.php")) ?>">About us</a><?php endif; ?>
+  </p>
+</div>
+<?php return ob_get_clean();
 }
 
 function seo_faq_jsonld($qas) {
@@ -97,83 +201,32 @@ function seo_faq_jsonld($qas) {
     return seo_jsonld(['@context' => 'https://schema.org', '@type' => 'FAQPage', 'mainEntity' => $main]);
 }
 
-/** Shared header + card CSS for the small public SEO pages. */
+/** Head part for the smaller public pages (services, price, privacy, terms):
+ *  the same store theme as every other public page (assets/store.css). */
 function seo_public_css() {
-    return '<style>
-:root { --acc1: #4f46e5; --acc2: #06b6d4; }
-body { background: var(--bg); }
-.shead { position: sticky; top: 0; z-index: 50; background: linear-gradient(100deg, var(--acc1), #2563eb 60%, var(--acc2)); color: #fff;
-  padding: 10px 14px; display: flex; align-items: center; gap: 10px; box-shadow: 0 2px 12px rgba(37,99,235,.35); }
-.shead .logo { font-size: 18px; font-weight: 800; color: #fff; text-decoration: none; }
-.shead .back { margin-left: auto; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.45); color: #fff;
-  border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap; }
-.swrap { max-width: 1100px; margin: 16px auto 30px; padding: 0 12px; }
-.scard { background: var(--card); color: var(--text); border-radius: 16px; padding: 20px 18px; box-shadow: 0 2px 10px rgba(0,0,0,.1); margin-bottom: 16px; }
-.scard h1 { font-size: 22px; } .scard h2 { font-size: 17px; margin-bottom: 8px; }
-.scard p { line-height: 1.6; margin-top: 8px; font-size: 14.5px; }
-.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; margin-top: 12px; }
-.pcard { background: var(--card); color: var(--text); border-radius: 12px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.08); text-decoration: none; display: block; transition: transform .15s; }
-.pcard:hover { transform: translateY(-3px); }
-.pcard img { width: 100%; height: 120px; object-fit: contain; background: #fff; padding: 4px; }
-.pcard .ph { height: 120px; display: flex; align-items: center; justify-content: center; font-size: 38px; background: var(--bg); }
-.pcard .pb { padding: 8px 10px; } .pcard .pn { font-size: 13px; font-weight: 600; } .pcard .pp { color: var(--primary); font-weight: 800; margin-top: 3px; }
-.crumbs { font-size: 12.5px; color: var(--muted); margin: 10px auto 0; max-width: 1100px; padding: 0 12px; }
-.crumbs a { color: var(--acc1); text-decoration: none; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.chips a { background: var(--bg); color: var(--text); border-radius: 999px; padding: 6px 13px; font-size: 13px; font-weight: 600; text-decoration: none; }
-.chips a:hover { background: var(--acc1); color: #fff; }
-.seofoot { background: var(--card); color: var(--text); margin-top: 24px; padding: 22px 14px 80px; font-size: 13.5px; border-top: 1px solid rgba(128,128,128,.15); }
-.seofoot .in { max-width: 1100px; margin: 0 auto; display: grid; gap: 18px; grid-template-columns: 1fr; }
-@media (min-width: 800px) { .seofoot .in { grid-template-columns: 1fr 1fr 1fr 1.2fr; } }
-.seofoot h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); margin-bottom: 8px; }
-.seofoot a { display: block; color: var(--text); text-decoration: none; padding: 3px 0; }
-.seofoot a:hover { color: var(--acc1); }
-.seofoot .cop { max-width: 1100px; margin: 16px auto 0; color: var(--muted); font-size: 12px; }
-.ptable { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
-.ptable th, .ptable td { text-align: left; padding: 9px 10px; border-bottom: 1px solid rgba(128,128,128,.18); }
-.ptable td.num, .ptable th.num { text-align: right; white-space: nowrap; }
-.ptable a { color: var(--acc1); text-decoration: none; font-weight: 600; }
-.faq details { margin-top: 8px; background: var(--bg); border-radius: 10px; padding: 10px 12px; }
-.faq summary { font-weight: 700; cursor: pointer; font-size: 14px; }
-.faq p { margin-top: 6px; }
-</style>';
+    return '<meta name="theme-color" content="#e11d2e"><link rel="manifest" href="' . e(base_url('store_manifest.php')) . '">'
+         . '<link rel="stylesheet" href="' . e(base_url('assets/store.css')) . '?v=' . asset_v('store.css') . '">'
+         . '<script>try{var t=localStorage.getItem("akcTheme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>';
 }
 
-function seo_public_header() {
-    $app = setting('app_name', 'AK Computer');
-    return '<header class="shead"><a class="logo" href="' . e(base_url('catalog.php')) . '">🖥️ ' . e($app) . '</a>'
-         . '<a class="back" href="' . e(base_url('catalog.php')) . '">🛒 Store</a></header>';
+/** The store header (icons, back arrow, search, cart) + category bar. */
+function seo_public_header($title = '') {
+    require_once __DIR__ . '/store_ui.php';
+    ob_start();
+    echo store_sprite();
+    store_header('back', $title !== '' ? $title : setting('app_name', 'AK Computer'));
+    store_nav(store_groups(store_items()));
+    return ob_get_clean();
 }
 
-/** Crawlable footer with links to every category / brand / service page -
- *  this internal linking is what lets Google find all 1000+ pages. */
+/** Crawlable footer (every category / brand / service) plus the store's cart,
+ *  bottom navigation and scripts, for the smaller public pages. */
 function seo_footer() {
-    $co = seo_company();
-    $app = setting('app_name', 'AK Computer');
-    $wa = wa_normalize_number(setting('wa_shop_number'));
-    $h = '<footer class="seofoot"><div class="in">';
-    $h .= '<div><h3>Categories</h3>';
-    foreach (seo_cats() as $c) {
-        if (seo_slug($c['name']) === '') continue;
-        $h .= '<a href="' . e(seo_cat_url($c['name'])) . '">' . e(cat_icon($c['name']) . ' ' . $c['name']) . ' (' . (int)$c['n'] . ')</a>';
-    }
-    $h .= '</div><div><h3>Brands</h3>';
-    foreach (array_slice(seo_brands(), 0, 20) as $b) {
-        if (seo_slug($b['name']) === '') continue;
-        $h .= '<a href="' . e(seo_brand_url($b['name'])) . '">' . e($b['name']) . '</a>';
-    }
-    $h .= '</div><div><h3>Services</h3>';
-    foreach (seo_services() as $slug => $sv) {
-        $h .= '<a href="' . e(seo_service_url($slug)) . '">' . $sv['emoji'] . ' ' . e($sv['name']) . '</a>';
-    }
-    $h .= '</div><div><h3>' . e($app) . ' — ' . e(shop_place()) . '</h3>';
-    $h .= '<p>📍 ' . e($co['address'] ?: shop_place()) . '</p>';
-    if ($co['phone']) $h .= '<p>📞 <a href="tel:' . e(preg_replace('/\D/', '', $co['phone'])) . '" style="display:inline">' . e($co['phone']) . '</a></p>';
-    if ($wa && strlen($wa) >= 12) $h .= '<p>💬 <a href="https://wa.me/' . e($wa) . '" style="display:inline" rel="noopener">WhatsApp Order</a></p>';
-    if (setting('business_type', tenant_active() ? 'general' : 'computer') === 'computer') $h .= '<p style="margin-top:8px">Computer, Laptop, CCTV Camera, Printer — sales, repair &amp; installation in ' . e(shop_place()) . '. Genuine products with warranty &amp; doorstep service.</p>';
-    $h .= '</div></div>';
-    $h .= '<div class="cop">© ' . date('Y') . ' ' . e($app) . ', ' . e(shop_city()) . ' · <a style="display:inline" href="' . e(base_url('') . '/') . '">Online Store</a> · <a style="display:inline" href="' . e(seo_service_url('cctv-installation')) . '">CCTV Installation</a> · <a style="display:inline" href="' . e(seo_service_url('computer-repair')) . '">Computer Repair</a> · <a style="display:inline" href="' . e(base_url('privacy.php')) . '">Privacy Policy</a> · <a style="display:inline" href="' . e(base_url('terms.php')) . '">Terms</a></div>';
-    return $h . '</footer>';
+    require_once __DIR__ . '/store_ui.php';
+    ob_start();
+    store_footer();
+    store_tail('home');
+    return ob_get_clean();
 }
 
 /** Local-service landing pages: real content, one page per service keyword. */
@@ -182,8 +235,8 @@ function seo_services() {
     return [
         'cctv-installation' => [
             'name' => 'CCTV Camera Installation', 'emoji' => '📹',
-            'title' => 'CCTV Camera Installation in ' . shop_place() . ' — Best Price | ' . $app,
-            'desc' => 'CCTV camera installation in ' . shop_city() . ' at best price. HD & IP cameras, DVR/NVR setup, mobile viewing, wiring, warranty and quick service. Free site visit — WhatsApp us.',
+            'title' => 'CCTV Camera Installation in ' . shop_place() . ' | ' . $app,
+            'desc' => 'HD and IP CCTV installation in ' . shop_place() . ' and nearby: wiring, DVR/NVR setup and phone live view. Free site visit – WhatsApp us.',
             'paras' => [
                 'CCTV camera setup for a home, shop, office, school or factory — we do it all, from the survey and wiring to installation and setting up live view on your phone. Both HD and IP cameras, branded DVR/NVR, and only genuine products.',
                 'Free site visit in ' . shop_city() . ' and nearby. Service and warranty support after installation are our responsibility too. We repair and upgrade older systems as well.',
@@ -196,7 +249,7 @@ function seo_services() {
         'computer-repair' => [
             'name' => 'Computer & Desktop Repair', 'emoji' => '🖥️',
             'title' => 'Computer Repair in ' . shop_city() . ' — Desktop PC Repair & Upgrade | ' . $app,
-            'desc' => 'Computer and desktop repair in ' . shop_place() . '. Slow PC, no display, virus, hardware upgrade, SSD/RAM, formatting with data safety. Same-day service at ' . $app . '.',
+            'desc' => 'Desktop repair in ' . shop_place() . ': slow PC, no display, virus, SSD/RAM upgrade. Data saved before formatting; most work done the same day.',
             'paras' => [
                 'Computer not starting? Running slow? No display? — for desktop computer repairs of every kind ' . $app . ' bring it in. Most work is done the same day.',
                 'An SSD or RAM upgrade makes even an old computer as fast as a new one. When formatting, we always save your data first.',
@@ -209,7 +262,7 @@ function seo_services() {
         'laptop-repair' => [
             'name' => 'Laptop Repair', 'emoji' => '💻',
             'title' => 'Laptop Repair in ' . shop_place() . ' — Screen, Battery, Keyboard | ' . $app,
-            'desc' => 'Laptop repair in ' . shop_city() . ': broken screen replacement, battery, keyboard, hinge, charging port, SSD upgrade, chip-level service. All brands — HP, Dell, Lenovo, Acer, Asus.',
+            'desc' => 'Laptop screen, battery, keyboard, hinge and charging-port repair in ' . shop_place() . ' for HP, Dell, Lenovo, Acer and Asus. WhatsApp your model.',
             'paras' => [
                 'Broken laptop screen, dead battery, bad keyboard or not charging? HP, Dell, Lenovo, Acer, Asus — we repair laptops of every brand.',
                 'Genuine quality parts and a guarantee on the work. If a laptop is slow, get an SSD upgrade — the cheapest and most effective fix.',
@@ -291,4 +344,129 @@ function seo_services() {
                 'How long does formatting take?' => 'Usually done the same day — hand it in the morning and it is ready by evening.',
             ]],
     ];
+}
+
+/** More on each service page: how a job goes, what to send us, and the questions people ask before they call.
+ *  Plain facts about how the shop works - no prices or times the owner has not given. */
+function seo_service_more($slug) {
+    $city = shop_city() ?: 'Dwarka'; $app = setting('app_name', 'AK Computer');
+    $areas = seo_areas(); $near = $areas ? implode(', ', $areas) : 'nearby villages and towns';
+    $common = [
+        'Where is your shop?' => $app . ' is at ' . (trim((string)seo_company()['address']) ?: shop_place()) . '.' . (store_hours_text() !== '' ? ' Open ' . store_hours_text() . '.' : ''),
+        'How do I get a quotation?' => 'Send the details (a photo, the model number or the size of the place) on WhatsApp. We reply with a written quotation before any work starts, so you know the cost first.',
+    ];
+    $m = [
+        'cctv-installation' => [
+            'steps' => ['You send the place details on WhatsApp, or ask for a free site visit.', 'We visit, count the camera points and the cable runs, and suggest HD or IP cameras for your need and budget.', 'You get a written quotation with every item: cameras, DVR/NVR, hard disk, power supply, cable and labour.', 'Our own team fits the cameras, lays the wiring and sets up the recorder.', 'We install the mobile app on your phone and show you live view and playback.', 'After installation, call or WhatsApp us for any service – the warranty is handled by us.'],
+            'send' => ['Type of place (home, shop, office, school, factory)', 'How many cameras, or which areas you want covered', 'Whether you need recording at night and audio', 'How many days of recording you want to keep'],
+            'faqs' => [
+                'Do you give a free site visit?' => "Yes, in $city and nearby. We check the place and then send the quotation.",
+                'Which towns do you cover for CCTV installation?' => "$city and $near.",
+                'How many days does a 1TB hard disk record?' => 'For 4 cameras at 2MP, roughly 10-20 days depending on the bitrate. Our recording-days guide shows how to work it out for your setup.',
+                'HD or IP camera – which is better?' => 'HD (analog) cameras with a DVR cost less and suit most homes and shops. IP cameras with an NVR give a sharper picture and use network cable with PoE. We explain both before you decide.',
+            ], 'guides' => ['cctv-hard-disk-recording-days', 'cctv-camera-buying-guide-home-shop', 'cctv-power-supply-smps-or-adapter'], 'cats' => '/cctv|camera|dvr|nvr|surveillance|security/i'],
+        'computer-repair' => [
+            'steps' => ['Bring the computer to the shop, or tell us the problem on WhatsApp first.', 'We check it and tell you the fault and the cost before repairing.', 'Your data is backed up before any formatting or disk work.', 'You get the computer back tested, with the bill and the parts warranty.'],
+            'send' => ['The problem (no display, slow, restarting, virus, noise)', 'The computer model or its parts if you know them', 'Whether the data on it is important'],
+            'faqs' => [
+                'Do you upgrade old computers with SSD and RAM?' => 'Yes. An SSD and more RAM is usually the cheapest way to make an old computer fast again; we check it and advise honestly.',
+                'How long does a computer repair take?' => 'Most work is done the same day. If a part has to be ordered, we tell you the date first.',
+            ], 'guides' => ['ssd-vs-hdd-upgrade-old-computer'], 'cats' => '/ram|ssd|processor|motherboard|cabinet|smps|desktop/i'],
+        'laptop-repair' => [
+            'steps' => ['WhatsApp the laptop model number and the problem, or bring it to the shop.', 'We check it and give you the cost before the repair.', 'Genuine-quality parts are fitted; data is kept safe.', 'You get it back tested with the bill and a guarantee on the work.'],
+            'send' => ['Laptop brand and model number (on the sticker under the laptop)', 'The problem: screen, battery, keyboard, hinge, charging, slow', 'A photo if something is broken'],
+            'faqs' => [
+                'Which laptop brands do you repair?' => 'HP, Dell, Lenovo, Acer, Asus and most other brands.',
+                'How long does a laptop repair take?' => 'Small jobs are often done the same day; when a screen or part has to be ordered we tell you the date with the quotation.',
+                'Is it worth putting an SSD in my old laptop?' => 'Usually yes – it is the biggest speed jump for the money. Our SSD vs HDD guide explains when a new laptop makes more sense.',
+            ], 'guides' => ['ssd-vs-hdd-upgrade-old-computer'], 'cats' => '/laptop/i'],
+        'printer-repair' => [
+            'steps' => ['Tell us the printer model and the problem on WhatsApp, or bring it in.', 'We check it and quote before repairing.', 'Ink refills and cartridges are matched to your printer model.'],
+            'send' => ['Printer brand and model', 'The problem: not printing, faint print, paper jam, error light', 'The cartridge number if it is about ink or toner'],
+            'faqs' => [
+                'Do you refill ink and toner?' => 'Yes, ink tank refills and toner cartridges are available at the shop. Bring or send the cartridge number so we match it.',
+                'Compatible or original cartridge?' => 'Compatible cartridges cost less; original ones come from the printer company. Our toner guide explains how to read the cartridge number and choose.',
+            ], 'guides' => ['toner-cartridge-number-compatible-vs-original'], 'cats' => '/printer|toner|ink|cartridge/i'],
+        'networking' => [
+            'steps' => ['Tell us the size of the place and how many devices connect.', 'We suggest the router, access points or switch and the cable runs.', 'Our team fits and configures everything and tests the speed in every room.'],
+            'send' => ['Home, shop, office, hotel or school', 'Number of rooms / floors', 'Your internet plan speed'],
+            'faqs' => ['Do you do office LAN cabling?' => 'Yes – structured LAN cabling, switches, and connecting CCTV, computers and printers on one network.'],
+            'guides' => [], 'cats' => '/router|switch|network|lan|wifi|access point/i'],
+        'data-recovery' => [
+            'steps' => ['Stop using the disk or card at once – new data can overwrite the old.', 'Bring it to the shop; we check it for free first.', 'We tell you the real chances and the cost; you pay only if it works.'],
+            'send' => ['Type of device: hard disk, SSD, pen drive or memory card', 'What happened: deleted, formatted, not detected, dropped'],
+            'faqs' => ['Is my data kept private?' => 'Yes. Your files are not opened or copied for anything other than the recovery, and are handed back only to you.'],
+            'guides' => [], 'cats' => '/hard disk|hdd|ssd|pen ?drive|memory card/i'],
+        'amc' => [
+            'steps' => ['Tell us how many computers, printers and cameras you have.', 'We send an AMC plan with the visits and what is covered.', 'Regular check-ups through the year and priority service when something stops.'],
+            'send' => ['Number of computers, printers and CCTV cameras', 'Your address and working hours'],
+            'faqs' => ['Who is AMC for?' => 'Offices, shops, schools, hospitals and hotels that want their computers and CCTV looked after through the year at a fixed cost.'],
+            'guides' => [], 'cats' => ''],
+        'software-installation' => [
+            'steps' => ['Bring the computer or laptop to the shop.', 'Your data is backed up first.', 'Windows, drivers and your software are installed and checked.'],
+            'send' => ['Which software you need (Windows, MS Office, Tally, antivirus, printer drivers)'],
+            'faqs' => [], 'guides' => [], 'cats' => '/software|antivirus/i'],
+        'internet-broadband' => [
+            'steps' => ['Send your address on WhatsApp.', 'We check the plans available at your place.', 'Installation with a WiFi router and local support afterwards.'],
+            'send' => ['Your address', 'Home or business use'],
+            'faqs' => [], 'guides' => [], 'cats' => '/router|onu|fiber/i'],
+    ];
+    $x = $m[$slug] ?? ['steps' => [], 'send' => [], 'faqs' => [], 'guides' => [], 'cats' => ''];
+    $x['faqs'] = $x['faqs'] + $common;
+    return $x;
+}
+
+// ---------------------------------------------------------------------------
+//  Search-result text (title + description) people click on. Google shows
+//  about 60 characters of a title and 155 of a description: the short name,
+//  the real price, stock and the shop's name must fit inside that.
+// ---------------------------------------------------------------------------
+/** Name without the model brackets, cut at a word to fit: "CP PLUS 2.4MP Bullet Camera". */
+function seo_short_name($name, $max = 48) {
+    $s = trim(preg_replace('/\s+/', ' ', preg_replace('/\s*\([^()]*(\([^()]*\))?[^()]*\)\s*/', ' ', (string)$name))) ?: trim((string)$name);
+    if (mb_strlen($s) <= $max) return $s;
+    $cut = mb_substr($s, 0, $max); $sp = mb_strrpos($cut, ' ');
+    return rtrim($sp > 20 ? mb_substr($cut, 0, $sp) : $cut, ' ,-–|&');
+}
+/** Rupees for a search result: whole rupees, Indian commas ("₹3,145"). */
+function seo_inr($n) { return '₹' . preg_replace('/\.00$/', '', money(round((float)$n))); }
+/** Cut text at a word to $max characters. */
+function seo_fit($s, $max) {
+    $s = trim(preg_replace('/\s+/', ' ', $s)); if (mb_strlen($s) <= $max) return $s;
+    $cut = mb_substr($s, 0, $max - 1); return rtrim(mb_substr($cut, 0, max(1, (int)mb_strrpos($cut, ' '))), ' ,.;·-') . '…';
+}
+/** [title, description] for a product page. $kind 'product' | 'price'. Real facts only. */
+function seo_product_snippet(array $it, $price, $inStock, $kind = 'product') {
+    require_once __DIR__ . '/item_content.php';
+    $app = setting('app_name', 'AK Computer'); $city = shop_city() ?: 'Dwarka';
+    $short = seo_short_name($it['name']); $p = (float)$price > 0 ? seo_inr($price) : 'Price on Request';
+    $svc = function_exists('store_is_service') && store_is_service($it);
+    if ($kind === 'price') {
+        $title = "$short Price in $city: $p (" . date('M Y') . ')';
+        if (mb_strlen($title) > 68) $title = "$short Price: $p (" . date('M Y') . ')';
+        if (mb_strlen($title) > 72) $title = seo_short_name($it['name'], 40) . " Price: $p";
+    } else {
+        $title = "$short – $p in $city | $app";
+        $code = trim((string)($it['model'] ?? '')) ?: (preg_match('/\(([A-Z0-9][A-Z0-9 .\/-]{3,24})\)\s*$/i', (string)$it['name'], $cm) ? trim($cm[1]) : '');
+        if ($code !== '' && stripos($short, $code) === false && preg_match('/\d/', $code) && mb_strlen("$short $code – $p | $app") <= 70) $title = "$short $code – $p | $app";
+        if (mb_strlen($title) > 68) $title = "$short – $p | $app";
+        if (mb_strlen($title) > 68) $title = seo_short_name($it['name'], 36) . " – $p | $app";
+    }
+    $facts = [];
+    foreach (ic_facts($it) as [$lab, $val, $key]) {
+        if (in_array($lab, ['Brand', 'Model', 'Warranty', 'Condition'], true)) continue;
+        $facts[] = preg_replace('/\s*\(.*\)$/', '', $val);
+        if (count($facts) === 3) break;
+    }
+    $wm = (int)($it['warranty_months'] ?? 0);
+    // the model number people type ("CP-URC-TC24PL3C") - Google shows it in bold when it matches
+    $model = trim((string)($it['model'] ?? '')) ?: (preg_match('/\(([A-Z0-9][A-Z0-9 .\/-]{3,24})\)\s*$/', (string)$it['name'], $mm) ? trim($mm[1]) : '');
+    $model = stripos($short, $model) === false ? $model : '';
+    if ($svc) return [mb_strlen("$short in $city | $app") <= 65 ? "$short in $city | $app" : "$short | $app",
+                      seo_fit("$short by $app, $city: done by our own technicians" . ((float)$price > 0 ? ", charge $p" : '') . ". Send the details on WhatsApp for a quote before the work starts.", 158)];
+    $desc = ($model !== '' ? "Model $model. " : '') . ($kind === 'price' ? "Today's price of $short in $city: $p. " : "$p · ")
+          . ($inStock ? "In stock today at $app, $city. " : "Available to order at $app, $city. ")
+          . ($facts ? implode(', ', $facts) . '. ' : '')
+          . ($wm > 0 ? "$wm months warranty · " : '') . 'Genuine, GST bill. Order on WhatsApp or pick up from the shop.';
+    return [$title, seo_fit($desc, 158)];
 }

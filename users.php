@@ -35,6 +35,9 @@ function user_target_is_admin($uid) {
     return in_array('*', json_decode((string)$perms, true) ?: [], true);
 }
 function guard_admin_target($uid) {
+    // the Super Admin's login is changed only by the Super Admin (not by a shop's own admin)
+    $isSuper = false; try { $isSuper = $uid && (int)val('SELECT is_super FROM users WHERE id = ?', [(int)$uid]) === 1; } catch (Exception $e) {}
+    if ($isSuper && !is_super_admin()) { flash('Only the Super Admin can view or change the Super Admin login.', 'error'); redirect('users.php'); }
     if ($uid && user_target_is_admin($uid) && !is_full_admin()) {
         flash('Only the admin can view or change admin accounts.', 'error');
         redirect('users.php');
@@ -223,6 +226,7 @@ if ($action === 'new' || $action === 'edit') {
 
 $usersList = all('SELECT u.*, r.name role_name, r.permissions role_perms, l.name loc_name FROM users u
                   JOIN roles r ON r.id = u.role_id JOIN locations l ON l.id = u.location_id ORDER BY u.name');
+$usersList = array_values(array_filter($usersList, fn($x) => empty($x['is_super'])));   // the platform's login is not this shop's staff
 // managers never see admin logins in the list - only the admin does
 if (!is_full_admin()) {
     $usersList = array_values(array_filter($usersList, fn($x) => !in_array('*', json_decode((string)$x['role_perms'], true) ?: [], true)));

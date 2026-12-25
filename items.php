@@ -59,19 +59,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             (float)post('min_stock'), post('show_on_website') ? 1 : 0, $photo, post('barcode'),
             post('is_active') ? 1 : 0, post('description'),
         ];
+        $mrpIn = (float)post('mrp');
+        // newer columns, each on its own so an older DB still saves the rest
+        $saveExtra = function ($id) use ($mrpIn) {
+            // the printed MRP - the website shows "% OFF" only from a real one
+            try { q('UPDATE items SET mrp = ? WHERE id = ?', [$mrpIn > 0 ? $mrpIn : null, $id]); } catch (Exception $e) { /* before v101 */ }
+            try { q('UPDATE items SET search_keywords = ? WHERE id = ?', [mb_substr(trim((string)post('search_keywords')), 0, 8000), $id]); } catch (Exception $e) { /* before v103 */ }
+            try { q('UPDATE items SET specs = ? WHERE id = ?', [mb_substr(trim((string)post('specs')), 0, 8000), $id]); } catch (Exception $e) { /* before v105 */ }
+            try { require_once __DIR__ . '/includes/item_content.php'; ic_refresh((int)$id); } catch (Throwable $e) { /* before v103 */ }
+        };
         if ($id) {
             q('UPDATE items SET name=?, category_id=?, brand=?, model=?, unit=?, hsn=?, tax_rate=?, purchase_price=?,
                selling_price=?, b2b_price=?, serial_tracked=?, margin_pct=?, item_type=?, warranty_months=?, min_stock=?, show_on_website=?,
                photo=?, barcode=?, is_active=?, description=? WHERE id=?', array_merge($data, [$id]));
+            $saveExtra($id);
             flash('Item updated.');
         } else {
             q('INSERT INTO items (name, category_id, brand, model, unit, hsn, tax_rate, purchase_price, selling_price,
                b2b_price, serial_tracked, margin_pct, item_type, warranty_months, min_stock, show_on_website, photo, barcode, is_active, description)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', $data);
             $id = insert_id();
+            $saveExtra($id);
             flash('Item added.');
             // no category picked -> AI files the new product right away (one
             // tiny call); any failure just leaves it uncategorized as before
+            if (!$data[1]) {
+                // the shop's own rules first (same tree as Arrange Categories, no AI call), the AI only if none fits
+                try {
+                    require_once __DIR__ . '/includes/category_plan.php';
+                    if ($path = category_plan_for(['name' => post('name'), 'brand' => post('brand'), 'model' => post('model')])) {
+                        $mk = []; $mv = []; q('UPDATE items SET category_id = ? WHERE id = ?', [category_plan_cat_id($path, $mk, $mv), $id]);
+                        flash('Category: ' . str_replace(' > ', ' › ', $path)); $data[1] = 1;
+                    }
+                } catch (Exception $e) { /* item is saved fine */ }
+            }
             if (!$data[1]) {
                 try {
                     list($aiRows, ) = ai_categorize_apply([['id' => $id, 'name' => trim(post('name') . ' ' . post('brand') . ' ' . post('model'))]]);
@@ -142,6 +163,7 @@ try {
 }
 foreach ($cats as &$c) $c['label'] = ($c['parent_name'] ?? '') !== '' && $c['parent_name'] !== null ? $c['parent_name'] . ' › ' . $c['name'] : $c['name'];
 unset($c);
+$catLabel = array_column($cats, 'label', 'id');   // list shows "Security › HD DVR", not just "HD DVR"
 
 if ($action === 'new' || $action === 'edit') {
     require_perm($action === 'new' ? 'items.add' : 'items.edit');
@@ -176,6 +198,7 @@ if ($action === 'new' || $action === 'edit') {
           <?php if (can('items.cost')): ?><div><label>Purchase Price</label><input type="number" step="any" name="purchase_price" id="f_pp" value="<?= e($it['purchase_price'] ?? '0') ?>" oninput="mCalc()"></div><?php else: ?><input type="hidden" name="purchase_price" value="<?= e($it['purchase_price'] ?? '0') ?>"><?php endif; ?>
           <div id="marginBox"><label>Margin % (fill this and Selling auto-calculates)</label><input type="number" step="any" name="margin_pct" id="f_mg" value="<?= e($it['margin_pct'] ?? '0') ?>" oninput="mCalc()"></div>
           <div><label>Selling Price (Retail)</label><input type="number" step="any" name="selling_price" id="f_sp" value="<?= e($it['selling_price'] ?? '0') ?>"></div>
+          <div><label>MRP (printed, optional)</label><input type="number" step="any" min="0" name="mrp" value="<?= e(($it['mrp'] ?? null) > 0 ? $it['mrp'] : '') ?>" placeholder="Website shows the saving only if MRP is above the price"></div>
           <div><label>B2B Price</label><input type="number" step="any" name="b2b_price" value="<?= e($it['b2b_price'] ?? '0') ?>"></div>
         </div>
         <div class="form-row cols-4">
@@ -186,7 +209,28 @@ if ($action === 'new' || $action === 'edit') {
         </div>
         <div class="form-row cols-2">
           <div><label>Barcode</label><input type="text" name="barcode" maxlength="64" value="<?= e($it['barcode'] ?? '') ?>"></div>
-          <div><label>Photo (for website)</label><input type="file" name="photo" accept="image/*"></div>
+          <div><label>Photo (for website)</label><input type="file" name="photo" accept="image/*" id="itPhoto">
+            <div id="itPaste" tabindex="0" style="margin-top:6px;border:2px dashed var(--border,#ccd);border-radius:10px;padding:10px;text-align:center;cursor:pointer;font-size:13px;color:#667">
+              <span id="itMsg">📋 Copy a photo, then press <b>Ctrl+V</b> here (or drag it in)</span><img id="itPrev" alt="" style="display:none;max-height:120px;margin:8px auto 0"></div>
+            <script>
+            (function () {   // pasted / dropped picture -> the Photo file box, so the normal Save uploads it
+              var inp = document.getElementById('itPhoto'), box = document.getElementById('itPaste'), prev = document.getElementById('itPrev'), msg = document.getElementById('itMsg');
+              var ext = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'};
+              function take(f) {
+                if (!f || !ext[f.type]) { if (f) alert('Use a JPG, PNG or WEBP picture.'); return false; }
+                var dt = new DataTransfer(); dt.items.add(new File([f], 'pasted_' + Date.now() + '.' + ext[f.type], {type: f.type}));
+                inp.files = dt.files; prev.src = URL.createObjectURL(f); prev.style.display = 'block';
+                msg.textContent = '✅ Photo ready — press Save'; return true;
+              }
+              function img(list) { for (var i = 0; i < (list || []).length; i++) if (list[i].kind === 'file' && list[i].type.indexOf('image/') === 0) return list[i].getAsFile(); return null; }
+              // Ctrl+V anywhere on the item form (not while typing in a text box with plain text)
+              document.addEventListener('paste', function (e) { var f = img(e.clipboardData && e.clipboardData.items); if (f && take(f)) e.preventDefault(); });
+              box.addEventListener('click', function () { box.focus(); });
+              box.addEventListener('dragover', function (e) { e.preventDefault(); });
+              box.addEventListener('drop', function (e) { e.preventDefault(); take(e.dataTransfer.files[0]); });
+              inp.addEventListener('change', function () { if (inp.files[0]) { prev.src = URL.createObjectURL(inp.files[0]); prev.style.display = 'block'; } });
+            })();
+            </script></div>
         </div>
         <?php if (biz_on('biz_box_units') || biz_on('biz_slabs')): ?>
         <div class="form-row cols-2">
@@ -206,6 +250,10 @@ if ($action === 'new' || $action === 'edit') {
         <?php endif; ?>
         <div class="field"><label>Description (shows on the website; AI Auto-Fill can write this)</label>
           <textarea name="description" rows="3"><?= e($it['description'] ?? '') ?></textarea></div>
+        <div class="field"><label>Specifications <span class="muted">(paste the table from the box / datasheet: "Resolution: 4MP" per line, or label and value on alternate lines — shows as the spec table and filters on the website)</span></label>
+          <textarea name="specs" rows="4" placeholder="Model: CP-UNC-DA41L3C-LQ&#10;Resolution: 4MP (2688×1520)&#10;Lens: 3.6mm F1.6&#10;Power: 12V DC / PoE"><?= e($it['specs'] ?? '') ?></textarea></div>
+        <div class="field"><label>Search words (customers' words for this product, comma separated — used by the website search)</label>
+          <textarea name="search_keywords" rows="2" placeholder="e.g. cctv camera, cc camera, 2mp camera, સીસીટીવી કેમેરા"><?= e($it['search_keywords'] ?? '') ?></textarea></div>
         <div class="form-row cols-3">
           <label class="check-inline"><input type="checkbox" name="serial_tracked" value="1" <?= !empty($it['serial_tracked']) ? 'checked' : '' ?>> Serial number tracked</label>
           <label class="check-inline"><input type="checkbox" name="show_on_website" value="1" <?= !empty($it['show_on_website']) ? 'checked' : '' ?>> Show on website</label>
@@ -316,7 +364,11 @@ $fromSql = 'FROM items i
               ' . ($w ? 'WHERE ' . implode(' AND ', $w) : '') . '
               GROUP BY i.id ' . $having;
 $nAll = (int)val('SELECT COUNT(*) FROM (SELECT i.id, i.min_stock, ' . $stockExpr . ' AS total_stock ' . $fromSql . ') x', $wa);
-$per = 50;
+// items per page: 10 / 20 / 50 / 100 / 500 / all - the choice is remembered for this login (default 20)
+$perOpts = ['10' => '10', '20' => '20', '50' => '50', '100' => '100', '500' => '500', 'all' => 'All'];
+if (isset($perOpts[(string)get('per')])) $_SESSION['items_per'] = (string)get('per');
+$perSel = $_SESSION['items_per'] ?? '20';
+$per = $perSel === 'all' ? max(1, min($nAll, 5000)) : (int)$perSel;
 $pages = max(1, (int)ceil($nAll / $per));
 $page = min(max(1, (int)get('p', 1)), $pages);
 $items = all('SELECT i.*, c.name AS cat_name, ' . $stockExpr . ' AS total_stock
@@ -357,7 +409,7 @@ $renderList = function () use ($items, $nAll, $qs, $page, $pages, $per, $fLoc, $
         <?php if (!$it['is_active']): ?> <span class="badge badge-bad">INACTIVE</span><?php endif; ?>
         <?php if ($it['brand'] || $it['model']): ?><br><span class="muted"><?= e(trim($it['brand'] . ' ' . $it['model'])) ?></span><?php endif; ?>
       </td>
-      <td><?= e($it['cat_name'] ?? '-') ?></td>
+      <td><?= e($catLabel[$it['category_id']] ?? ($it['cat_name'] ?? '-')) ?></td>
       <?php if (can('items.cost')): ?><td class="num"><?= money($it['purchase_price']) ?></td><?php endif; ?>
       <td class="num"><?= money($it['selling_price']) ?></td>
       <td class="num"><?= money($it['b2b_price']) ?></td>
@@ -406,7 +458,7 @@ include __DIR__ . '/includes/header.php';
 ?>
 <div class="page-actions">
   <?php if (can('items.add')): ?><a class="btn" href="items.php?action=new">+ New Item</a><?php endif; ?>
-  <?php if (can('items.edit')): ?><a class="btn btn-outline" href="categories_arrange.php">🗂 Arrange Categories</a><a class="btn btn-outline" href="ai_categorize.php">🤖 AI Categories</a><?php endif; ?>
+  <?php if (can('items.edit')): ?><a class="btn btn-outline" href="categories_arrange.php">🗂 Arrange Categories</a><a class="btn btn-outline" href="ai_categorize.php">🤖 AI Categories</a><a class="btn btn-outline" href="products_content.php">📝 Descriptions &amp; SEO</a><a class="btn btn-outline" href="item_names.php">🏷️ Clear Names</a><?php endif; ?>
   <a class="btn btn-outline" href="items.php<?= $showAll ? '' : '?show=all' ?>"><?= $showAll ? 'Show Active only' : 'Show Inactive too' ?></a>
 </div>
 <form method="get" class="filterbar no-print">
@@ -435,6 +487,9 @@ include __DIR__ . '/includes/header.php';
   <div><select name="f_photo" onchange="this.form.submit()">
     <option value="">Photo: all</option>
     <option value="none" <?= $fPhoto === 'none' ? 'selected' : '' ?>>📷 No photo</option>
+  </select></div>
+  <div><select name="per" onchange="this.form.submit()" title="Items per page">
+    <?php foreach ($perOpts as $k => $lab): ?><option value="<?= $k ?>" <?= $perSel === $k ? 'selected' : '' ?>><?= $k === 'all' ? 'Show all' : $lab . ' per page' ?></option><?php endforeach; ?>
   </select></div>
 </form>
 <?php $noPhoto = (int)val("SELECT COUNT(*) FROM items WHERE is_active = 1 AND show_on_website = 1 AND COALESCE(photo, '') = ''");

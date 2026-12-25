@@ -174,7 +174,7 @@ t_eq('its bill stamp is unchanged', bill_stamp_name(), setting('bill_stamp_name'
 t_eq('...and its "we deal in" list', count(bill_deal_in()), setting('bill_deal_in', '') !== '' ? count(bill_deal_in()) : 6);
 t_eq('the owner\'s own bills carry no "Powered by"', powered_by_line(), '');
 $cat = file_get_contents(dirname(__DIR__) . '/catalog.php');
-t_ok('another shop never shows the owner\'s sample testimonials', strpos($cat, "if (\$testiLines === '' && \$ownShop) {") !== false);
+t_ok('no shop shows sample testimonials - only real approved reviews', strpos($cat, '$testiLines') === false && strpos($cat, "WHERE r.status = 'approved'") !== false);
 foreach (['sale_view.php', 'includes/invoice_card_d2.php', 'includes/pdf.php', 'includes/seo.php', 'includes/wa_bot.php', 'includes/ai.php', 'brand.php', 'category.php', 'product.php', 'price.php', 'services.php'] as $f)
     t_ok("$f has no hard-coded AK COMPUTER / Dwarka text left", !preg_match("/'AK COMPUTER'|>AK COMPUTER<|in Dwarka|Dwarka, Gujarat/", preg_replace('#^\s*(//|\*).*$#m', '', file_get_contents(dirname(__DIR__) . '/' . $f))));
 
@@ -186,3 +186,27 @@ t_ok('a reseller sees names, plans and dates - never a shop\'s data', !preg_matc
 $mp2 = file_get_contents(dirname(__DIR__) . '/my_plan.php');
 t_ok('the demo shop cannot pay, export or close', strpos($mp2, "&& !empty(\$t['is_demo'])") !== false);
 t_ok('the demo resets once a day, after 2 am', strpos(file_get_contents(dirname(__DIR__) . '/includes/platform.php'), "(int)date('G') >= 2") !== false);
+
+t_group('Super Admin: the one login that runs the platform');
+$au = file_get_contents(__DIR__ . '/../includes/auth.php'); $pf = file_get_contents(__DIR__ . '/../platform.php');
+t_ok('no Super Admin yet: the shop\'s full admin may open the platform (to make one)', strpos($au, 'return is_super_admin() || (is_full_admin() && !super_admin_exists());') !== false);
+t_ok('a shop on its own address is never the Super Admin', substr_count($au, "!(function_exists('tenant_active') && tenant_active())") >= 2);
+t_ok('the platform page turns everyone else away', strpos($pf, "if (!can_platform()) {") !== false && strpos($pf, "if (!can_platform()) {") < strpos($pf, "// ---------- actions ----------"));
+t_ok('the Super Admin is made once, with a real password', strpos($pf, "if (\$needSuper && \$_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'make_super')") !== false && strpos($pf, "strlen(\$pw) < 10") !== false && strpos($pf, 'password_hash($pw, PASSWORD_DEFAULT)') !== false);
+t_ok('a shop\'s own admin cannot change the Super Admin login', strpos(file_get_contents(__DIR__ . '/../users.php'), "if (\$isSuper && !is_super_admin())") !== false);
+t_ok('the Super Admin can make a shop by hand, through the same provisioning as a sign-up', strpos($pf, "\$do === 'new_shop'") !== false && strpos($pf, '$nt = provision_tenant($in);') !== false && strpos($pf, 'tenant_slug_problem($in[\'slug\'])') !== false);
+$uid0 = (int)val('SELECT id FROM users ORDER BY id LIMIT 1');
+t_eq('an ordinary login lands on the dashboard', login_home($uid0), 'index.php', 0);
+q('UPDATE users SET is_super = 1 WHERE id = ?', [$uid0]);
+t_eq('the Super Admin lands on the platform', login_home($uid0), 'platform.php', 0);
+t_ok('...and now a Super Admin exists', super_admin_exists());
+q('UPDATE users SET is_super = 0 WHERE id = ?', [$uid0]);
+
+t_group('Super Admin sees his customers (the shops) only - never the shop\'s own sales or books');
+t_ok('his pages are the platform, his own account and logout - nothing else', super_admin_pages() === ['platform.php', 'my_account.php', 'logout.php', 'login.php']);
+t_ok('every other page sends him back to the platform', strpos($au, "if (super_locked()) redirect('platform.php');") !== false);
+t_ok('...and gives him no permission there, so a page with its own checks is closed too', strpos($au, 'if (!$u || super_locked()) return false;') !== false && strpos($au, "in_array('*', \$u['perms'], true) && !super_locked();") !== false);
+$mn = file_get_contents(__DIR__ . '/../includes/menu.php');
+t_ok('his menu lists only the platform', strpos($mn, "if (function_exists('is_super_admin') && is_super_admin()) return [") !== false && strpos($mn, "'platform.php?tab=shops&new=1'") !== false);
+t_ok('no shop figures in his header: no bell counts, no search, no quick actions', substr_count(file_get_contents(__DIR__ . '/../includes/header.php'), '!$_isSuper') >= 3);
+t_ok('the shop\'s admin does not see the Super Admin among the staff', strpos(file_get_contents(__DIR__ . '/../users.php'), "empty(\$x['is_super'])") !== false);

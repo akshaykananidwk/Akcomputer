@@ -239,11 +239,12 @@ $h = mk_history();
 $se = mk_season();
 if ($h['can_season']) {
     t_ok('with two years of history the months are shown', $se['ok']);
-    t_ok('...only whole months are counted', $se['from'] === month_start(-1, $h['first_sale']));
+    t_ok('...only whole months are counted: from the month AFTER the first sale', $se['from'] === month_start(-1, $h['first_sale']) && $se['from'] > $h['first_sale']);
     t_ok('...ending before this incomplete month', $se['to'] === month_end(1));
     t_ok('twelve months are always listed', count($se['months']) === 12);
     $sumIdx = 0; $n = 0;
-    foreach ($se['months'] as $m) { if ($m['index'] > 0) { $sumIdx += $m['index']; $n++; } }
+    // every month that had a bill counts, also a tiny one whose index rounds to 0
+    foreach ($se['months'] as $m) { if ($m['bills'] > 0) { $sumIdx += $m['index']; $n++; } }
     t_ok('the index averages about 100', $n === 0 || abs($sumIdx / $n - 100) < 25, 'avg ' . ($n ? round($sumIdx / $n) : 0));
     foreach ($se['months'] as $m) if ($m['bills'] > 0) {
         t_ok('every month says how many years it rests on (' . $m['name'] . ')', $m['years'] >= 1);

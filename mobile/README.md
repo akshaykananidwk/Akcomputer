@@ -9,8 +9,8 @@
 
 એક જ વાર કરવાનું:
 
-1. ફોનના Chrome માં ખોલો: **https://shop.akdwk.in/mobile/AKComputer-4.2.apk**
-   (અથવા WhatsApp/કેબલથી `AKComputer-4.2.apk` ફાઇલ ફોનમાં મોકલો)
+1. ફોનના Chrome માં ખોલો: **https://shop.akdwk.in/mobile/AKComputer-4.3.apk**
+   (અથવા WhatsApp/કેબલથી `AKComputer-4.3.apk` ફાઇલ ફોનમાં મોકલો)
 2. ડાઉનલોડ પૂરું થાય એટલે એના પર ટચ કરો.
 3. Android પૂછશે — *"આ સ્રોતથી એપ નાખવાની મંજૂરી આપો?"* → **Settings** → **Allow from this source** ચાલુ કરો → પાછા આવો.
    (આ એટલા માટે પૂછે છે કે એપ Play Store માંથી નથી આવતી, આપણી પોતાની દુકાનની છે. જોખમ કંઈ નથી.)
@@ -26,7 +26,7 @@
 | Username or e-mail | વેબસાઈટ પર જે વાપરો છો એ જ (username કે e-mail) |
 | Password | એ જ. ભૂલી ગયા? → **Forgot password?** |
 
-> જૂની 3.0 / 4.0 એપ ફોનમાં હોય તો નવી 4.1 એની ઉપર જ install થઈ જાય છે — ડેટા ભૂંસાતો નથી.
+> જૂની 3.0 / 4.0 / 4.2 એપ ફોનમાં હોય તો નવી 4.3 એની ઉપર જ install થઈ જાય છે — ડેટા ભૂંસાતો નથી.
 >
 > પહેલા લોગિન વખતે **આખી દુકાનના બધા હિસાબ** (બધાં બિલ, ખરીદી, પેમેન્ટ, ખર્ચ, રિટર્ન — 90 દિવસ નહીં, શરૂઆતથી) ફોનમાં ઊતરે છે. મોટી દુકાનમાં પહેલી વાર થોડી મિનિટ લાગે; પછી રોજ ફક્ત ફેરફાર જ આવે.
 
@@ -155,8 +155,8 @@ gradle :app:assembleRelease
 
 તૈયાર apk: `mobile/app/build/outputs/apk/release/app-release.apk`
 
-વહેંચવા માટે એને `mobile/AKComputer-4.2.apk` તરીકે કૉપી કરીને commit કરો —
-પછી એ સીધી `https://shop.akdwk.in/mobile/AKComputer-4.2.apk` પરથી ડાઉનલોડ થાય છે.
+વહેંચવા માટે એને `mobile/AKComputer-4.3.apk` તરીકે કૉપી કરીને commit કરો —
+પછી એ સીધી `https://shop.akdwk.in/mobile/AKComputer-4.3.apk` પરથી ડાઉનલોડ થાય છે.
 
 નવું વર્ઝન કાઢતી વખતે `app/build.gradle` માં `versionCode` અને `versionName`
 વધારવા — નહીં તો Android જૂની એપ પર નવી નાખવા નહીં દે.
@@ -201,7 +201,7 @@ mobile/akshop.keystore  સહી કરવાની ચાવી — આ ખો
 | `POST ?r=reminder` | ઉઘરાણી યાદ — રકમ સર્વર પર ખાતાવહીમાંથી ગણાય |
 | `GET ?r=catalog` | ગ્રાહક/ડીલર માટે પ્રોડક્ટ + ભાવ + સ્ટોક (લોગિન વગર, rate-limited) |
 | `POST ?r=wlogin` | ડીલર લોગિન (મોબાઈલ + પાસવર્ડ) |
-| `POST ?r=worder` | ઓર્ડર — દરેક લાઇનનો ભાવ સર્વર પર જ નક્કી થાય |
+| `POST ?r=worder` | ઓર્ડર — દરેક લાઇનનો ભાવ અને ડિલિવરી ચાર્જ (`pincode`, `fulfil`) સર્વર પર જ નક્કી થાય |
 
 જરૂરી migration: **`upgrade_v70.sql`**, **`v71.sql`**, **`v72.sql`** અને **`v91.sql`** (ખરીદી/ખર્ચનો `client_uuid`) અને **`v92.sql`** (બધા હિસાબનો `updated_at` — ફક્ત ફેરફાર જ સિંક થાય) (`client_uuid`, `updated_at`, ટોકનનું
 device/last_seen). વેબસાઈટ પર **Settings → Update** પછી **Migrate** ચલાવવું.

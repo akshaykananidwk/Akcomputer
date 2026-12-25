@@ -505,8 +505,8 @@ function send_otp_whatsapp($mobile, $code, $reason = 'verification') {
  */
 function sale_whatsapp_send($saleId, $mobile = null) {
     require_once __DIR__ . '/pdf.php';
-    $sale = row('SELECT s.*, c.name company_name FROM sales s
-                 LEFT JOIN companies c ON c.id = s.company_id WHERE s.id = ?', [(int)$saleId]);
+    $sale = row('SELECT s.*, c.name company_name, p.name party_name FROM sales s
+                 LEFT JOIN companies c ON c.id = s.company_id LEFT JOIN parties p ON p.id = s.party_id WHERE s.id = ?', [(int)$saleId]);
     if (!$sale) return ['ok' => false, 'error' => 'Bill not found', 'mobile' => '', 'pdf' => ''];
     $mobile = trim((string)($mobile !== null && $mobile !== '' ? $mobile : $sale['customer_mobile']));
     if ($mobile === '') return ['ok' => false, 'error' => 'No mobile number on this bill', 'mobile' => '', 'pdf' => ''];
@@ -531,7 +531,7 @@ function sale_whatsapp_send($saleId, $mobile = null) {
         'total' => money($sale['total']),
         'due_line' => $due > 0.009 ? 'Balance due: Rs ' . money($due) : 'Paid ✔',
         'pay_link' => $payLink ? "💳 Pay online: $payLink\n" : '',
-        'link' => $link, 'customer' => $sale['customer_name'],
+        'link' => $link, 'customer' => bill_name($sale),
     ]);
     wa_context(['kind' => 'bill', 'invoice' => $sale['invoice_no'], 'total' => money($sale['total']),
                 'firm' => $sale['company_name'], 'link' => $link]);

@@ -35,10 +35,10 @@ $cases = [
     ['9V 0.6A DC Power Adapter (100-240V AC Input)', 'SMPS & Power Supply', 'Security > Power Supply | Adapter'],
     ['IVOOMI Opus 450W SMPS Power Supply (IV450)', 'Cabinet & Power Supply', 'Desktop > Power Supply (SMPS)'],
     ['Zebronics Economy Series 450W ATX Power Supply (20+4 Pin, SATA) (ZEB-N450W DSATA)', 'Cabinet & Power Supply', 'Desktop > Power Supply (SMPS)'],
-    ['VOLTAIC 3+1 CCTV Copper Cable (VC020)', 'CCTV Cable', 'Cables > 3+1 CCTV Cables'],
-    ['BNC PIN', 'BNC & Connector', 'Accessories CCTV & Networking'],
-    ['CLARIANT 10mm Cable Nail Clips (Round Cable Clip)', 'Other Accessories', 'Accessories CCTV & Networking'],
-    ['CABEL TIE SF300ST 300*4.8', 'Other Accessories', 'Accessories CCTV & Networking'],
+    ['VOLTAIC 3+1 CCTV Copper Cable (VC020)', 'CCTV Cable', 'Security > 3+1 CCTV Cables'],
+    ['BNC PIN', 'BNC & Connector', 'Security > CCTV Accessories'],
+    ['CLARIANT 10mm Cable Nail Clips (Round Cable Clip)', 'Other Accessories', 'Security > CCTV Accessories'],
+    ['CABEL TIE SF300ST 300*4.8', 'Other Accessories', 'Security > CCTV Accessories'],
     ['Hi-Focus 8+2 PoE Switch Up-link Giga (HF-S08G2-120WH)', 'POE Switch', 'Networking > POE Switch'],
     ['TP-Link 24V 0.5A Passive PoE Injector Adapter (12W, Gigabit) (POE2412G)', 'Patch Cord & Accessories', 'Networking > POE Switch'],
     ['HI-FOCUS 5-Port Gigabit Ethernet Switch (Plug & Play, Green Technology) (HF-EGT05-V2)', 'Network Switch', 'Networking > Desktop Switch'],
@@ -78,8 +78,8 @@ $cases = [
     ['DELL LATITUDE 5430', 'Laptop', 'Laptop > Branded Laptop'],
     ['12.7mm SATA Second HDD Caddy Drive for 2.5 Inch HDD/SSD (SATA Interface, Optical Drive Bay)', 'Laptop Accessories', 'Storage > Casing | Copier | Card Reader'],
     ['SmartPro Classic Series M.2 NGFF & NVMe 2-in-1 SSD Enclosure (USB 3.1 Gen 2 Type-C, 10Gbps, RGB Lighting) (SP-S108)', 'SSD & Hard Drive', 'Storage > Casing | Copier | Card Reader'],
-    ['DAICHI 500GB Surveillance Hard Disk Drive (SATA, 3.5 Inch, CCTV DVR/NVR)', 'Hard Disk (HDD)', 'Storage > Surveillance Hard Disk'],
-    ['Seagate Surveillance Hard Disk Skyhawk 4TB SATA 3.5 Inch', 'Hard Disk (HDD)', 'Storage > Surveillance Hard Disk'],
+    ['DAICHI 500GB Surveillance Hard Disk Drive (SATA, 3.5 Inch, CCTV DVR/NVR)', 'Hard Disk (HDD)', 'Security > Surveillance Hard Disk'],
+    ['Seagate Surveillance Hard Disk Skyhawk 4TB SATA 3.5 Inch', 'Hard Disk (HDD)', 'Security > Surveillance Hard Disk'],
     ['Geonix PowerShell S3 500GB 2.5 Inch Portable Hard Disk Drive (USB 3.0, 5Gbps, Plug & Play) (GXPHDD03)', 'SSD & Hard Drive', 'Storage > External Hard Disk'],
     ['DARWIN E100 256GB 2.5 Inch SATA 3.0 Solid State Drive (SSD) (E100)', 'SSD & Hard Drive', 'Storage > Internal SSD'],
     ['WD Blue 500GB 2.5-Inch SATA Internal Laptop Hard Disk Drive (5400 RPM, 8MB Cache) (WD5000LPVX)', 'SSD & Hard Drive', 'Storage > Computer Hard Disk'],
@@ -142,7 +142,7 @@ foreach ($cases as [$name, $old, $want]) {
 }
 t_eq('every sample product lands where a shop customer would look for it', $wrong, []);
 t_eq('a service is never moved', category_plan_for(['name' => 'CCTV Camera installation', 'item_type' => 'service', 'cat_name' => '']), null);
-t_eq('a name no rule knows keeps its category', category_plan_for(['name' => 'Nk', 'item_type' => 'product', 'cat_name' => 'Other Accessories']), null);
+t_eq('a name no rule knows keeps its category', category_plan_for(['name' => 'Nk', 'item_type' => 'product', 'cat_name' => 'My Own Shelf']), null);
 
 t_group('Category plan - Apply moves products, Undo puts them back');
 q("INSERT INTO categories (name) VALUES ('Old CCTV test')");
@@ -200,3 +200,23 @@ item_photo_pack_once();
 t_eq('it runs only once', (int)val('SELECT show_on_website FROM items WHERE id = ?', [$sw]), 0);
 if ($p !== '') @unlink(__DIR__ . '/../' . $p);
 t_ok('Update runs it', strpos(file_get_contents(__DIR__ . '/../includes/dbmigrate.php'), 'item_photo_pack_once();') !== false);
+
+t_group('Category plan: one "Security", never also "Security (CCTV)"');
+$cp = fn($name, $cat, $par) => category_plan_for(['name' => $name, 'cat_name' => $cat, 'cat_parent' => $par]);
+t_eq('items left under an old main category move under the new one (same sub name), old subs map to new ones',
+     [$cp('Some Odd Item XYZ', 'Old Sub', 'Security (CCTV)'), $cp('Some Odd Item XYZ', 'Hard Disk (HDD)', 'Security (CCTV)'), $cp('Some Odd Item XYZ', 'Pen Drives', 'Storage Devices'), $cp('Some Odd Item XYZ', 'Graphics Card', 'Computers'), $cp('Some Odd Item XYZ', 'Security (CCTV)', '')],
+     ['Security > Old Sub', 'Security > Surveillance Hard Disk', 'Storage > Pen Drives', 'Desktop > Graphics Card (GPU)', 'Security']);
+t_ok('the AI files new products into the same tree (no old main names in it)', !array_intersect(array_keys(ai_taxonomy()), array_keys(category_plan_old_parents())) && isset(ai_taxonomy()['Security']) && in_array('Other Accessories', ai_taxonomy()['Peripherals'], true));
+q("INSERT INTO categories (name) VALUES ('Security (CCTV)')"); $op = insert_id();
+q("INSERT INTO categories (name, parent_id) VALUES ('Zz Old Sub', ?)", [$op]); $os = insert_id();
+q("INSERT INTO items (name, category_id, selling_price, purchase_price, tax_rate, is_active, item_type) VALUES ('Zz Unknown Gadget 77', ?, 10, 5, 18, 1, 'product')", [$os]); $oi = insert_id();
+category_plan_apply();
+t_eq('Apply: the sub moves under "Security" with its item, and the emptied "Security (CCTV)" is gone', [val('SELECT CONCAT(p.name, " > ", c.name) FROM items i JOIN categories c ON c.id = i.category_id JOIN categories p ON p.id = c.parent_id WHERE i.id = ?', [$oi]), (int)val('SELECT COUNT(*) FROM categories WHERE id = ?', [$op])], ['Security > Zz Old Sub', 0]);
+category_plan_undo();
+t_eq('...and Undo puts the old categories and the item back', [(int)val('SELECT category_id FROM items WHERE id = ?', [$oi]), val('SELECT name FROM categories WHERE id = ?', [$op])], [$os, 'Security (CCTV)']);
+require_once __DIR__ . '/../includes/seo.php';
+require_once __DIR__ . '/../includes/store_ui.php';
+t_eq('the website groups each item by its own parent, even when two subs share a name ("HD Camera")',
+     [store_group(['cat_name' => 'HD Camera', 'cat_parent' => 'Security']), store_group(['cat_name' => 'HD Camera', 'cat_parent' => 'Security (CCTV)']), store_group(['cat_name' => 'Security', 'cat_parent' => null])],
+     ['Security', 'Security (CCTV)', 'Security']);
+t_ok('the one-time tidy-up also runs from the admin dashboard (the Update request may hold old code)', strpos(file_get_contents(dirname(__DIR__) . '/index.php'), 'item_content_once();') !== false);
