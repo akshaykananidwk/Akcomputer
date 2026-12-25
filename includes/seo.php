@@ -35,7 +35,9 @@ function store_home_url() { return current_user() ? base_url('catalog.php') : ba
 function seo_company() {
     static $co = false;
     if ($co === false) { try { $co = row('SELECT * FROM companies WHERE is_active = 1 ORDER BY id LIMIT 1'); } catch (Exception $e) { $co = null; } }
-    return $co ?: ['name' => setting('app_name', 'AK Computer'), 'address' => shop_place(), 'phone' => '', 'email' => ''];
+    $r = $co ?: ['name' => setting('app_name', 'AK Computer'), 'address' => shop_place(), 'phone' => '', 'email' => ''];
+    if (trim((string)($r['gstin'] ?? '')) === '' && ($g = trim((string)setting('store_gstin', ''))) !== '') $r['gstin'] = $g;   // Settings -> Shop facts
+    return $r;
 }
 
 /** Website categories (only ones that actually have live products). */
@@ -158,6 +160,7 @@ function seo_store_node() {
     if ($spec) $node['openingHoursSpecification'] = $spec;
     if ($co['gstin'] ?? '') $node['taxID'] = $co['gstin'];
     if (($fy = (int)setting('store_founded', '')) > 0) $node['foundingDate'] = (string)$fy;
+    if (($ow = trim((string)setting('store_owner', ''))) !== '') $node['founder'] = ['@type' => 'Person', 'name' => $ow];
     if ($sa = seo_same_as()) $node['sameAs'] = $sa;
     $node['priceRange'] = '₹₹';
     if (seo_areas()) $node['areaServed'] = seo_area_served();

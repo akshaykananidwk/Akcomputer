@@ -69,6 +69,16 @@ $metaDesc = $sv ? $sv['desc'] : 'Computer and laptop repair, CCTV installation, 
       <?php if ($co['phone']): ?><a class="btn btn-outline" href="tel:<?= e(preg_replace('/\D/', '', $co['phone'])) ?>">📞 <?= e($co['phone']) ?></a><?php endif; ?>
     </div>
   </div>
+  <?php $svInfo = array_values(array_filter(array_map('trim', explode("\n", (string)setting('svc_info_' . $slug, ''))), 'strlen'));
+    if ($svInfo): ?><div class="scard">
+    <h2>Prices and time</h2>
+    <table class="spec" style="width:100%;font-size:14.5px"><tbody>
+    <?php foreach ($svInfo as $ln): [$k, $v] = array_pad(array_map('trim', explode(':', $ln, 2)), 2, ''); ?>
+      <tr><?php if ($v !== ''): ?><th scope="row" style="text-align:left;padding:6px 8px 6px 0;font-weight:600"><?= e($k) ?></th><td style="padding:6px 0"><?= e($v) ?></td><?php else: ?><td colspan="2" style="padding:6px 0"><?= e($k) ?></td><?php endif; ?></tr>
+    <?php endforeach; ?>
+    </tbody></table>
+    <p class="muted" style="font-size:13.5px;margin-top:6px">Approximate prices. The exact amount depends on the job, and you get it in writing before any work starts.</p>
+  </div><?php endif; ?>
   <?php if ($more['steps']): ?><div class="scard">
     <h2>How it works</h2>
     <ol style="padding-left:20px;line-height:1.7"><?php foreach ($more['steps'] as $st): ?><li><?= e($st) ?></li><?php endforeach; ?></ol>
