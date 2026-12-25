@@ -509,6 +509,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('do') === 'save_store') {
     set_setting('store_review_url', preg_match('#^https://[^\s"<>]+$#i', trim((string)post('store_review_url'))) ? trim((string)post('store_review_url')) : '');
     $fy = (int)post('store_founded'); set_setting('store_founded', $fy >= 1950 && $fy <= (int)date('Y') ? (string)$fy : '');
     set_setting('store_owner', mb_substr(trim(strip_tags((string)post('store_owner'))), 0, 120));
+    $gst = strtoupper(preg_replace('/\s+/', '', (string)post('store_gstin')));
+    set_setting('store_gstin', preg_match('/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/', $gst) ? $gst : '');
+    if ($gst !== '' && setting('store_gstin') === '') flash('The GSTIN does not look right (15 characters, like 24ABCDE1234F1Z5) — it was not saved.', 'error');
     set_setting('store_about', mb_substr(trim(strip_tags((string)post('store_about'))), 0, 2000));
     set_setting('store_blog_index', post('store_blog_index') ? '1' : '0');
     // Google Analytics 4 (loads only after the visitor accepts cookies) and Cloudflare Turnstile
@@ -1277,6 +1280,7 @@ if ($metaNum !== '' && $gwNum !== '' && substr($metaNum, -10) !== substr($gwNum,
         <div><label>"Write a Google review" link <span class="muted" style="font-weight:normal">(Business Profile → Ask for reviews)</span></label><input type="url" name="store_review_url" value="<?= e(setting('store_review_url')) ?>" placeholder="https://g.page/r/.../review"></div>
         <div><label>Year the shop started</label><input type="number" name="store_founded" min="1950" max="<?= date('Y') ?>" value="<?= e(setting('store_founded')) ?>" placeholder="e.g. 2013"></div>
         <div><label>Owner / technician name <span class="muted" style="font-weight:normal">(shown on the About page and as the author of the guides)</span></label><input type="text" name="store_owner" value="<?= e(setting('store_owner')) ?>" maxlength="120"></div>
+        <div><label>GSTIN for the website <span class="muted" style="font-weight:normal">(shown on the About page and told to Google; bills keep using the company's own GSTIN)</span></label><input type="text" name="store_gstin" value="<?= e(setting('store_gstin')) ?>" maxlength="15" placeholder="24ABCDE1234F1Z5" style="text-transform:uppercase"></div>
         <div><label>Your official pages <span class="muted" style="font-weight:normal">(Facebook, Instagram, YouTube, IndiaMART, Justdial — one link per line; only pages that really open)</span></label><textarea name="store_same_as" rows="3"><?= e(setting('store_same_as')) ?></textarea></div>
       </div>
       <div style="margin-top:8px"><label>About the shop <span class="muted" style="font-weight:normal">(a few honest lines for the About page: since when, what you do, brands you are authorised for)</span></label><textarea name="store_about" rows="3" maxlength="2000"><?= e(setting('store_about')) ?></textarea></div>

@@ -27,8 +27,8 @@ store_nav(store_groups(store_items())); ?>
   <div class="panel" style="font-size:15px;line-height:1.7">
     <h1 style="font-size:24px;margin-bottom:8px">About <?= e($app) ?>, <?= e(shop_place()) ?></h1>
     <p><?= e($app) ?> is a computer, laptop and CCTV shop in <?= e(shop_place()) ?><?= $founded ? ', serving customers since ' . $founded : '' ?>. We sell computers, laptop parts, printers, networking and CCTV products with the price and stock shown on this website, install CCTV cameras, and repair laptops, desktops and printers at our shop.</p>
-    <?php if ($about !== ''): ?><?php foreach (preg_split('/\n\s*\n|\n/', $about) as $para): if (trim($para) === '') continue; ?><p><?= e(trim($para)) ?></p><?php endforeach; ?><?php endif; ?>
-    <?php if ($owner !== ''): ?><p><b>Run by:</b> <?= e($owner) ?></p><?php endif; ?>
+    <?php if ($about !== ''): ?><?php foreach (preg_split('/\n\s*\n|\n/', $about) as $para): if (trim($para) === '') continue; ?><p style="margin-top:8px"><?= e(trim($para)) ?></p><?php endforeach; ?><?php endif; ?>
+    <?php if ($owner !== '' && stripos($about, $owner) === false): ?><p><b>Run by:</b> <?= e($owner) ?></p><?php endif; ?>
     <?php if (seo_areas()): ?><p><b>Areas we serve:</b> <?= e(implode(', ', array_merge([shop_city()], seo_areas()))) ?>.</p><?php endif; ?>
   </div>
 

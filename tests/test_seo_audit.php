@@ -47,3 +47,9 @@ t_ok('automatic per-product guides go to the product page (301) while they are s
 $su = file_get_contents(__DIR__ . '/../includes/store_ui.php');
 t_ok('a filtered category view has noindex and no canonical', strpos($su, "store_head(\$title, \$desc, \$f !== '' ? '' : \$canonical") !== false);
 t_ok('service titles fit in 60 characters', max(array_map(fn($s) => mb_strlen($s['title']), seo_services())) <= 60);
+
+t_group('Shop facts from the owner (filled in once, own shop only)');
+$sf = file_get_contents(__DIR__ . '/../includes/shop_facts.php');
+t_ok('filled once, never on a tenant shop, only into empty settings', strpos($sf, "if (setting('shop_facts_v1') === '1') return;") !== false && strpos($sf, 'tenant_active()') !== false && strpos($sf, "if (\$cur === '' || in_array(\$cur, \$alsoReplace, true))") !== false);
+t_ok('runs after every Migrate', strpos(file_get_contents(__DIR__ . '/../includes/dbmigrate.php'), 'shop_facts_once();') !== false);
+t_ok('the website GSTIN is used only when the company has none', strpos(file_get_contents(__DIR__ . '/../includes/seo.php'), "trim((string)(\$r['gstin'] ?? '')) === '' && (\$g = trim((string)setting('store_gstin', '')))") !== false);

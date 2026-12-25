@@ -74,6 +74,7 @@ function run_all_migrations() {
             set_setting('day_report_setup', '1');
         } catch (Throwable $e) { log_activity('day_report_setup_failed', $e->getMessage()); }
     }
+    try { require_once __DIR__ . '/shop_facts.php'; shop_facts_once(); } catch (Throwable $e) { log_activity('shop_facts_once_failed', $e->getMessage()); }
     try { require_once __DIR__ . '/item_content.php'; item_content_once(); } catch (Throwable $e) { log_activity('item_content_once_failed', $e->getMessage()); }
     // encrypt any API keys still sitting in the settings table as plaintext
     $enc = function_exists('secrets_encrypt_existing') ? secrets_encrypt_existing() : 0;
