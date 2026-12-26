@@ -53,3 +53,8 @@ $sf = file_get_contents(__DIR__ . '/../includes/shop_facts.php');
 t_ok('filled once, never on a tenant shop, only into empty settings', strpos($sf, "if (setting('shop_facts_v1') === '1') return;") !== false && strpos($sf, 'tenant_active()') !== false && strpos($sf, "if (\$cur === '' || in_array(\$cur, \$alsoReplace, true))") !== false);
 t_ok('runs after every Migrate', strpos(file_get_contents(__DIR__ . '/../includes/dbmigrate.php'), 'shop_facts_once();') !== false);
 t_ok('the website GSTIN is used only when the company has none', strpos(file_get_contents(__DIR__ . '/../includes/seo.php'), "trim((string)(\$r['gstin'] ?? '')) === '' && (\$g = trim((string)setting('store_gstin', '')))") !== false);
+
+t_group('Search Console (26 Dec): titles keep what the product is; old addresses move');
+t_eq('the name ends at what the product is, not in the middle of it', [seo_short_name('RockLight Gabbar S834 50W Wireless Bluetooth Speaker with Wireless Mic Offering Crystal Clear Sound (S834)'), seo_short_name('Crucial 8GB DDR4 2666MHz Desktop RAM UDIMM 1.2V CL19 (CT8G4DFS8266.M8FE)'), seo_short_name('Ugreen Multifunction Network Crimping Tool for RJ45 RJ12 RJ11 Connectors 8P 6P SK5 Blades')],
+     ['RockLight Gabbar S834 Wireless Bluetooth Speaker', 'Crucial 8GB DDR4 2666MHz Desktop RAM', 'Ugreen Multifunction Network Crimping Tool']);
+t_ok('product.php?id= moves for good to the /p/ address, keeping ad parameters', strpos(file_get_contents(__DIR__ . '/../product.php'), "preg_match('#/product\\.php$#'") !== false);

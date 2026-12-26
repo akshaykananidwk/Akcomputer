@@ -31,6 +31,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && preg_match('#/p/\d+#', (string)($_SE
     }
 }
 
+// the old address product.php?id=531 (still in Google) moves for good to the pretty one; other parameters (ads) are kept
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && preg_match('#/product\.php$#', (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH))) {
+    $keep = array_diff_key($_GET, ['id' => 1]);
+    header('Location: ' . seo_product_url($it) . ($keep ? '?' . http_build_query($keep) : ''), true, 301); exit;
+}
+
 // ---------- customer review submit ----------
 // Real reviews only: a review whose mobile matches an actual sale of THIS
 // item is auto-approved ("Verified purchase"); everything else waits for
