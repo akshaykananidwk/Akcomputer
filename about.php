@@ -15,7 +15,7 @@ $about = trim((string)setting('store_about', ''));
 $wa = $c['wa'];
 $ph = trim((string)$co['phone']) ?: ($wa ? '+' . $wa : '');
 $title = 'About ' . $app . ', ' . shop_place() . ' – Address, Hours & Contact';
-if (mb_strlen($title) > 65) $title = 'About ' . $app . ' – Address, Hours & Contact';
+if (mb_strlen($title) > 60) $title = 'About ' . $app . ' – Address, Hours & Contact';
 $desc = seo_fit($app . ' is a computer, laptop and CCTV shop in ' . shop_place() . ($founded ? ' since ' . $founded : '') . '. Address, opening hours, phone, WhatsApp' . (!empty($co['gstin']) ? ', GSTIN' : '') . ' and the services we offer.', 158);
 
 $ld = ['@context' => 'https://schema.org', '@type' => 'AboutPage', 'url' => $url, 'name' => $title, 'about' => ['@id' => seo_store_id()], 'isPartOf' => ['@id' => seo_site_id()]];
@@ -45,7 +45,7 @@ store_nav(store_groups(store_items())); ?>
       <?php if (!empty($co['email'])): ?><tr><th scope="row">Email</th><td><a href="mailto:<?= e($co['email']) ?>"><?= e($co['email']) ?></a></td></tr><?php endif; ?>
       <?php if (!empty($co['gstin'])): ?><tr><th scope="row">GSTIN</th><td><?= e($co['gstin']) ?></td></tr><?php endif; ?>
       <?php if ($founded): ?><tr><th scope="row">Since</th><td><?= $founded ?></td></tr><?php endif; ?>
-      <?php if (seo_same_as()): ?><tr><th scope="row">Find us on</th><td><?php foreach (seo_same_as() as $i => $sa): ?><?= $i ? ' · ' : '' ?><a href="<?= e($sa) ?>" target="_blank" rel="noopener me"><?= e(preg_replace('/^www\./', '', (string)parse_url($sa, PHP_URL_HOST))) ?></a><?php endforeach; ?></td></tr><?php endif; ?>
+      <?php if (seo_same_as()): ?><tr><th scope="row">Find us on</th><td><?php foreach (seo_same_as() as $i => $sa): ?><?= $i ? ' · ' : '' ?><a href="<?= e($sa) ?>" target="_blank" rel="noopener me"><?= e(preg_match('/(^|\.)(share\.google|g\.page|g\.co|google\.[a-z.]+)$/', (string)parse_url($sa, PHP_URL_HOST)) ? 'Google Business Profile' : preg_replace('/^www\./', '', (string)parse_url($sa, PHP_URL_HOST))) ?></a><?php endforeach; ?></td></tr><?php endif; ?>
     </tbody></table>
   </div>
 

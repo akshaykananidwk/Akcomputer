@@ -147,7 +147,8 @@ function store_disp($n) { return str_replace(' | ', ' & ', (string)$n); }
  *  cartridges, and cable cut to length. A printer is a machine, not a consumable, even when it is an "Ink Tank" printer. */
 function store_no_return($it) {
     $n = (string)$it['name']; $all = $n . ' ' . ($it['cat_name'] ?? '');
-    if (preg_match('/\b(per ?(met(er|re)|mtr|meter)|\(?mtr\)?|metre|meter)\b/i', $n) && preg_match('/cable|wire|cat ?\d/i', $all)) return true;   // cut to length
+    $cut = preg_match('/^(m|mtr|mtrs|meter|metre|meters|metres)$/i', trim((string)($it['unit'] ?? ''))) || preg_match('/\bper ?(met(er|re)|mtr|m)\b|\(mtr\)/i', $n);
+    if ($cut && preg_match('/cable|wire|cat ?\d/i', $all)) return true;   // cut to length (sold by the metre)
     $consumable = (bool)preg_match('/software|antivirus|licen[cs]e|\bkey\b|\bink\b|toner|cartridge|refill|ink bottle|\bribbon\b/i', $all);
     if ($consumable && preg_match('/\b(printer|pixma|deskjet|laserjet|ecotank|ink ?tank printer|all[- ]in[- ]one|mfp|scanner)\b/i', $n)
         && !preg_match('/cartridge|toner|bottle|refill|\bink\b(?! ?tank)/i', $n)) return false;   // the printer itself
@@ -156,6 +157,7 @@ function store_no_return($it) {
 /** The maker, for Google: the brand field, else a known maker named in the product name (from the other items'
  *  brands and the usual makers). Never the shop's own name: with no maker known, nothing is said. */
 function store_brand($it) {
+    if (preg_match('/^\s*compatible\b/i', (string)$it['name'])) return '';   // "Compatible H-W1660A toner (HP ... compatible)" is not made by HP
     $b = trim((string)($it['brand'] ?? ''));
     if ($b !== '') return $b;
     static $known = null;
@@ -176,6 +178,8 @@ function store_brand($it) {
  *  (letters and digits, no spaces, 6+ characters or with a dash): never "B1", "L470", "3200U" or text in brackets. */
 function store_mpn($it) {
     $m = trim((string)($it['model'] ?? ''));
+    if ($m === '' && !preg_match('/^\s*compatible\b/i', (string)$it['name']) && preg_match('/\(([A-Z0-9][A-Z0-9.\/_-]{5,39})\)\s*$/i', (string)$it['name'], $mm)
+        && preg_match_all('/\d/', $mm[1]) >= 2 && preg_match_all('/[A-Z]/i', $mm[1]) >= 2) $m = $mm[1];   // "... DVR (CP-UVR-0401E1V-I)"
     if ($m === '' || preg_match('/\s/', $m) || !preg_match('/[A-Z]/i', $m) || !preg_match('/\d/', $m)) return '';
     if (!preg_match('/^[A-Z0-9][A-Z0-9.\/_-]{3,39}$/i', $m)) return '';
     if (mb_strlen($m) < 6 && strpos($m, '-') === false) return '';
@@ -396,7 +400,7 @@ function store_nav(array $groups, $active = '') {
       <div class="mega-g"><?php foreach ($ss as $sn => $n): ?><a role="menuitem" href="<?= e(seo_slug($sn) !== '' ? seo_cat_url($sn) : base_url('catalog.php?view=all&g=' . rawurlencode($g['name']) . '&cat=' . rawurlencode($sn))) ?>"><?= e(store_disp($sn)) ?> <span><?= $n ?></span></a><?php endforeach; ?></div></div><?php endif; ?>
   </div>
   <?php endforeach; ?>
-  <a href="<?= e(base_url('s/')) ?>">Services</a>
+  <a href="<?= e(base_url('services.php')) ?>">Services</a>
 </div></nav>
 <aside class="drawer" id="drawer" aria-label="Menu">
   <div class="drawer-h">
@@ -420,7 +424,7 @@ function store_nav(array $groups, $active = '') {
     <div class="lab">Shop by category</div>
     <?php foreach ($groups as $g): ?><a href="<?= e(store_group_url($g['name'])) ?>"><?= store_icon(store_cat_icon($g['name'])) ?><?= e(store_disp($g['name'])) ?> <span class="muted" style="margin-left:auto;font-size:12px"><?= (int)$g['n'] ?></span></a><?php endforeach; ?>
     <div class="lab">Help</div>
-    <a href="<?= e(base_url('s/')) ?>"><?= store_icon('tool') ?>Services &amp; Repairs</a>
+    <a href="<?= e(base_url('services.php')) ?>"><?= store_icon('tool') ?>Services &amp; Repairs</a>
     <?php if ($c['wa']): ?><a href="https://wa.me/<?= e($c['wa']) ?>" target="_blank" rel="noopener"><?= store_icon('wa') ?>WhatsApp us</a><?php endif; ?>
     <?php if (!empty($c['co']['phone'])): ?><a href="tel:<?= e(preg_replace('/[^\d+]/', '', $c['co']['phone'])) ?>"><?= store_icon('phone') ?>Call <?= e($c['co']['phone']) ?></a><?php endif; ?>
     <a href="<?= e(base_url('referral.php')) ?>"><?= store_icon('tag') ?>Refer &amp; Earn</a>
@@ -597,7 +601,8 @@ function store_footer() {
       <?php if ($c['wa']): ?><a href="https://wa.me/<?= e($c['wa']) ?>" target="_blank" rel="noopener">💬 WhatsApp +<?= e($c['wa']) ?></a><?php endif; ?>
       <?php if (store_hours_text() !== ''): ?><p class="muted" style="margin-top:6px">🕘 Open <?= e(store_hours_text()) ?></p><?php endif; ?>
       <?php if ($c['own']): ?><a href="<?= e(seo_map_link()) ?>" target="_blank" rel="noopener">🧭 Directions on Google Maps</a><?php endif; ?>
-      <?php foreach (seo_same_as() as $sa): $host = preg_replace('/^www\./', '', (string)parse_url($sa, PHP_URL_HOST)); ?><a href="<?= e($sa) ?>" target="_blank" rel="noopener me"><?= e(ucfirst(preg_replace('/\.(com|in|co\.in)$/', '', $host))) ?></a><?php endforeach; ?>
+      <?php foreach (seo_same_as() as $sa): $host = preg_replace('/^www\./', '', (string)parse_url($sa, PHP_URL_HOST));
+        $lbl = preg_match('/(^|\.)(share\.google|g\.page|g\.co|google\.[a-z.]+)$/', $host) ? 'Google Business Profile' : ucfirst(preg_replace('/\.(com|in|co\.in)$/', '', $host)); ?><a href="<?= e($sa) ?>" target="_blank" rel="noopener me"><?= e($lbl) ?></a><?php endforeach; ?>
     </div>
     <div><h3>Categories</h3><?php foreach (array_slice($groups, 0, 12) as $g): ?><a href="<?= e(seo_slug($g['name']) !== '' ? seo_cat_url($g['name']) : store_group_url($g['name'])) ?>"><?= e(str_replace(" | ", " & ", $g["name"])) ?></a><?php endforeach; ?>
       <a href="<?= e(base_url('catalog.php?view=cats')) ?>">All categories →</a></div>
@@ -654,6 +659,16 @@ function store_landing($kind, $name, array $items, $canonical) {
     $isAccCat = (bool)preg_match($accRe, $name) || preg_match('/accessor/i', $name);
     $isAcc = fn($i) => !$isAccCat && preg_match($accRe, (string)$i['name']);
     if ($kind !== 'brand' && !$isAccCat) { $main = array_values(array_filter($priced, fn($i) => !$isAcc($i))); if ($main) $priced = $main; }
+    // "Laptop from ..." starts at a laptop, "IP Camera from ..." at a camera: the products named by the category's last word, not RAM or parts
+    if ($kind !== 'brand' && !$isAccCat && preg_match('/([a-z]{3,})s?\s*$/i', preg_replace('/\s*[|&(].*$/', '', $name), $hm)) {
+        $head = preg_replace('/s$/i', '', $hm[1]);
+        $partRe = '/\b(ram|ddr\d?|ssd|hdd|hard disk|keyboard|battery|screen|display panel|charger|adapt[eo]r|hinge|fan|motherboard|bag|stand|cover|skin)\b/i';
+        require_once __DIR__ . '/item_content.php';
+        $kindOk = fn($i) => preg_match('/^(laptop|notebook)$/i', $head) ? ic_kind($i) === 'laptop' : (preg_match('/^camera$/i', $head) ? strpos(ic_kind($i), 'cam_') === 0
+            : (preg_match($partRe, $head) || !preg_match($partRe, preg_replace('/\(.*$/', '', (string)$i['name']))));   // specs in brackets ("8GB RAM") do not make it a part
+        $named = array_values(array_filter($priced, fn($i) => preg_match('/\b' . preg_quote($head, '/') . 's?\b/i', (string)$i['name']) && $kindOk($i)));
+        if ($named) $priced = $named;
+    }
     $prices = array_map(fn($i) => dealer_price($i['selling_price'], $c['pct']), $priced);
     $other = [];
     foreach ($items as $i) { $k = $kind === 'cat' ? trim((string)$i['brand']) : (string)($i['cat_name'] ?? ''); if ($k !== '') $other[$k] = ($other[$k] ?? 0) + 1; }
@@ -665,28 +680,29 @@ function store_landing($kind, $name, array $items, $canonical) {
     $inStockN = count(array_filter($items, fn($i) => (float)($c['stock'][(int)$i['id']] ?? 0) > 0));
     $topOther = array_map(fn($x) => str_replace(' | ', ' & ', $x), array_slice(array_keys($other), 0, 6));
     sort($prices);
-    // one "from" figure for title, description, H1 line and FAQ: the real start of the range (10th percentile), never 0
-    $from = $prices ? $prices[(int)floor((count($prices) - 1) * 0.1)] : 0;
+    // one "from" figure for title, description, H1 line and FAQ: the cheapest main product shown in the list, never 0
+    $from = $prices ? $prices[0] : 0;
     $to = $prices ? max($prices) : 0;
     $fromTxt = $from > 0 ? ' from ' . seo_inr($from) : '';
     $n = count($items);
     if ($kind !== 'brand') {
         $title = $disp . ' Price in ' . $city . ', Gujarat' . ($from > 0 ? ' – from ' . seo_inr($from) : '') . ' | ' . $c['app'];
-        if (mb_strlen($title) > 62) $title = $disp . ' Price in ' . $city . ($from > 0 ? ' – from ' . seo_inr($from) : '') . ' | ' . $c['app'];
-        if (mb_strlen($title) > 62) $title = $disp . ' Price in ' . $city . ($from > 0 ? ' – from ' . seo_inr($from) : '');
+        if (mb_strlen($title) > 60) $title = $disp . ' Price in ' . $city . ($from > 0 ? ' – from ' . seo_inr($from) : '') . ' | ' . $c['app'];
+        if (mb_strlen($title) > 60) $title = $disp . ' Price in ' . $city . ($from > 0 ? ' – from ' . seo_inr($from) : '');
         if ($kind === 'group') {   // a main category: its whole price list
             $title = $disp . ' Price List in ' . $city . ', Gujarat | ' . $c['app'];
-            if (mb_strlen($title) > 62) $title = $disp . ' Price List in ' . $city . ' | ' . $c['app'];
-            if (mb_strlen($title) > 62) $title = $disp . ' Price List in ' . $city;
+            if (mb_strlen($title) > 60) $title = $disp . ' Price List in ' . $city . ' | ' . $c['app'];
+            if (mb_strlen($title) > 60) $title = $disp . ' Price List in ' . $city;
         }
         $h1 = $disp . ' in ' . $city . ', Gujarat';
         $desc = $disp . ' in ' . $place . ': ' . $nm($n, 'product', 'products') . $fromTxt . ($topOther ? ' – ' . implode(', ', array_slice($topOther, 0, 4)) : '') . '. Price and stock shown; order on WhatsApp or visit the shop.';
     } else {
         $title = $disp . ' Price List in ' . $city . ', Gujarat | ' . $c['app'];
-        if (mb_strlen($title) > 62) $title = $disp . ' Price List in ' . $city . ' | ' . $c['app'];
+        if (mb_strlen($title) > 60) $title = $disp . ' Price List in ' . $city . ' | ' . $c['app'];
         $h1 = $disp . ' products in ' . $city . ', Gujarat';
         $desc = 'Genuine ' . $disp . ' products in ' . $place . ': ' . $nm($n, 'item', 'items') . ($topOther ? ' – ' . implode(', ', array_slice($topOther, 0, 4)) : '') . $fromTxt . '. Warranty and WhatsApp ordering.';
     }
+    if (mb_strlen($title) > 60) { $tail = ($kind === 'cat' ? ' Price in ' : ' Price List in ') . $city; $title = seo_short_name($disp, 60 - mb_strlen($tail)) . $tail; }   // long names ("Router & Access Point & Range Extender")
     $desc = seo_fit($desc, 158);
     $faqs = [
         "What is the price of $disp at {$c['app']}?" => $prices ? $nm(count($prices), $disp . ' product is', $disp . ' products are') . ' listed with a price, from ' . seo_inr($from) . ($to > $from ? ' to ' . seo_inr($to) : '') . '. Each product shows its current price.'
@@ -709,7 +725,9 @@ function store_landing($kind, $name, array $items, $canonical) {
     $ld = ['@context' => 'https://schema.org', '@type' => 'ItemList', 'name' => $h1, 'itemListElement' => []];
     foreach (array_slice($list, 0, 30) as $pos => $i) $ld['itemListElement'][] = ['@type' => 'ListItem', 'position' => $pos + 1, 'name' => $i['name'], 'url' => seo_product_url($i)];
     $head = seo_jsonld($ld) . seo_breadcrumbs([[$c['app'], base_url('') . '/'], [$name]]) . seo_faq_jsonld($faqs) . seo_localbusiness_jsonld();
-    store_head($title, $desc, $f !== '' ? '' : $canonical, $head, $f !== '' || $allSvc ? 'noindex, follow' : '');   // a filtered view: noindex alone, never with a canonical to another page
+    // a category with a single priced product is a thin copy of that product page: keep it out of Google (and the sitemap) until it has more
+    $thin = $kind !== 'brand' && count(array_filter($items, fn($i) => (float)$i['selling_price'] > 0 && !store_is_service($i))) < 2;
+    store_head($title, $desc, $f !== '' || $thin ? '' : $canonical, $head, $f !== '' || $allSvc || $thin ? 'noindex, follow' : '');   // a filtered view: noindex alone, never with a canonical to another page
     $ownTxt = '';
     if ($kind !== 'brand') { $cid = 0; foreach ($items as $i) if (($i['cat_name'] ?? '') === $origName) { $cid = (int)$i['category_id']; break; } if ($cid) $ownTxt = trim((string)setting('cat_intro_' . $cid, '')); }
     store_header('back', $name);

@@ -18,6 +18,7 @@ site_visit_track('service');
 
 $curl = $sv ? seo_service_url($slug) : base_url('services.php');
 $title = $sv ? $sv['title'] : 'Computer, CCTV & IT Services in ' . shop_place() . ' | ' . $app_name;
+if (mb_strlen($title) > 60) $title = $sv ? $sv['title'] : 'Computer, CCTV & IT Services in ' . shop_place();
 $metaDesc = $sv ? $sv['desc'] : 'Computer and laptop repair, CCTV installation, networking, printer service, data recovery and AMC in ' . shop_place() . ' by ' . $app_name . '.';
 ?><!DOCTYPE html>
 <html lang="en">

@@ -62,7 +62,7 @@ t_ok('no sample "customer" testimonials are written into the store', strpos($cat
 t_ok('home page reviews come only from approved customer reviews', strpos($catSrc, "FROM product_reviews r JOIN items i ON i.id = r.item_id\n                      WHERE r.status = 'approved'") !== false);
 t_ok('the old "&amp;" banner text (shown as "&amp;" on the page) is gone', strpos($catSrc, 'computer &amp; CCTV shop') === false);
 $pSrc = file_get_contents(__DIR__ . '/../product.php');
-t_ok('product schema: out of stock is never marked in stock', strpos($pSrc, "'availability' => \$sk === 'out' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock'") !== false);
+t_ok('product schema: out of stock is never marked in stock (it is BackOrder: ordered in for the buyer)', strpos($pSrc, "'availability' => \$sk === 'out' ? 'https://schema.org/BackOrder' : 'https://schema.org/InStock'") !== false);
 t_ok('orders are still re-priced from the database, not the browser', strpos($catSrc, "// re-price from DB (never trust browser prices)") !== false);
 
 t_group('Online store: conversion tracking (Google Analytics, Google Ads, Meta)');
