@@ -45,7 +45,7 @@ t_ok('labour charges are noindexed and show no courier or return text', strpos($
 $bs = file_get_contents(__DIR__ . '/../blog.php');
 t_ok('automatic per-product guides go to the product page (301) while they are switched off', strpos($bs, "if (!\$blogIdx && \$_SERVER['REQUEST_METHOD'] === 'GET') { header('Location: ' . seo_product_url(\$it), true, 301); exit; }") !== false);
 $su = file_get_contents(__DIR__ . '/../includes/store_ui.php');
-t_ok('a filtered category view has noindex and no canonical', strpos($su, "store_head(\$title, \$desc, \$f !== '' ? '' : \$canonical") !== false);
+t_ok('a filtered category view has noindex and no canonical', strpos($su, "store_head(\$title, \$desc, \$f !== '' || \$thin ? '' : \$canonical") !== false);
 t_ok('service titles fit in 60 characters', max(array_map(fn($s) => mb_strlen($s['title']), seo_services())) <= 60);
 
 t_group('Shop facts from the owner (filled in once, own shop only)');
@@ -58,3 +58,11 @@ t_group('Search Console (26 Dec): titles keep what the product is; old addresses
 t_eq('the name ends at what the product is, not in the middle of it', [seo_short_name('RockLight Gabbar S834 50W Wireless Bluetooth Speaker with Wireless Mic Offering Crystal Clear Sound (S834)'), seo_short_name('Crucial 8GB DDR4 2666MHz Desktop RAM UDIMM 1.2V CL19 (CT8G4DFS8266.M8FE)'), seo_short_name('Ugreen Multifunction Network Crimping Tool for RJ45 RJ12 RJ11 Connectors 8P 6P SK5 Blades')],
      ['RockLight Gabbar S834 Wireless Bluetooth Speaker', 'Crucial 8GB DDR4 2666MHz Desktop RAM', 'Ugreen Multifunction Network Crimping Tool']);
 t_ok('product.php?id= moves for good to the /p/ address, keeping ad parameters', strpos(file_get_contents(__DIR__ . '/../product.php'), "preg_match('#/product\\.php$#'") !== false);
+
+t_group('Fourth audit (26 Dec): returns, brand, part number, prices, out of stock');
+t_eq('cut-to-length is the MTR unit; a 1.5 m ready-made cable and a USB hub are returnable', [store_no_return(['name' => 'Voltaic 3+1 CCTV Copper Cable (VC020)', 'unit' => 'MTR']), store_no_return(['name' => 'ABC 2K HDMI Cable (1.5 Meter, High-Speed)', 'unit' => 'PCS']), store_no_return(['name' => 'Data Cables 4 Port USB 2.0 Hub (1.2 Meter Cable)', 'unit' => 'PCS'])], [true, false, false]);
+t_eq('a compatible toner has no maker brand', store_brand(['name' => 'Compatible H-W1660A Black Laser Toner', 'brand' => 'HP']), '');
+t_eq('the part number in the name brackets is the mpn when the Model field is empty', [store_mpn(['name' => 'CP PLUS 4 Channel DVR (CP-UVR-0401E1V-I)', 'model' => '']), store_mpn(['name' => 'Dell Mouse (WM118)', 'model' => '']), store_mpn(['name' => 'Compatible Toner (H-W1660A)', 'model' => ''])], ['CP-UVR-0401E1V-I', '', '']);
+t_ok('an out-of-stock product page has no Buy Now', substr_count(file_get_contents(__DIR__ . '/../product.php'), "<?php if (\$sk !== 'out'): ?><button class=\"btn alt\" type=\"button\" data-buy") === 2);
+t_ok('descriptions end at a full sentence', seo_cut_sentence(str_repeat('Good camera for the shop. ', 30), 120) === trim(str_repeat('Good camera for the shop. ', 4)));
+t_ok('a share.google short link is not used for Directions', strpos(file_get_contents(__DIR__ . '/../includes/seo.php'), "share\\.google|g\\.co|g\\.page") !== false);

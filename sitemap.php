@@ -70,12 +70,13 @@ if ($part === 'categories') {
     $seen = [];
     require_once __DIR__ . '/includes/store_ui.php';
     $items = array_values(array_filter(store_items(), fn($i) => (float)$i['selling_price'] > 0 && !store_is_service($i)));
-    $mod = [];
+    $mod = []; $cnt = [];
     foreach ($items as $i) {
         $t = (string)($i['updated_at'] ?: $i['created_at']);
-        foreach ([(string)($i['cat_name'] ?? ''), store_group($i)] as $n) if ($n !== '' && ($mod[$n] ?? '') < $t) $mod[$n] = $t;
+        foreach (array_unique([(string)($i['cat_name'] ?? ''), store_group($i)]) as $n) if ($n !== '') { $cnt[$n] = ($cnt[$n] ?? 0) + 1; if (($mod[$n] ?? '') < $t) $mod[$n] = $t; }
     }
-    foreach ($mod as $n => $t) { $sl = seo_slug($n); if ($sl !== '' && empty($seen[$sl])) { $seen[$sl] = 1; sm_url(seo_cat_url($n), '', '', $t); } }
+    foreach ($mod as $n => $t) { if ($cnt[$n] < 2) continue;   // one-product categories are noindex (see store_landing)
+        $sl = seo_slug($n); if ($sl !== '' && empty($seen[$sl])) { $seen[$sl] = 1; sm_url(seo_cat_url($n), '', '', $t); } }
 }
 
 if ($part === 'brands') {

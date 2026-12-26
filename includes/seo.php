@@ -134,7 +134,10 @@ function seo_street_address() {
 }
 /** A link that opens the shop in Google Maps: the owner's own link, else the map point, else the address. */
 function seo_map_link() {
-    if (($u = trim((string)setting('store_map_url', ''))) !== '') return $u;
+    $u = trim((string)setting('store_map_url', ''));
+    if ($u !== '' && !preg_match('#^https://(share\.google|g\.co|g\.page)/#i', $u)) return $u;   // a real Maps place link
+    // a share.google short link opens a Google Search panel, not the map: open the shop's pin in Maps instead
+    if ($u !== '' && ($co = seo_company()) && trim((string)$co['address']) !== '') return 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode(trim(setting('app_name', 'AK Computer') . ', ' . preg_replace('/\s+/', ' ', $co['address'])));
     if (($g = trim((string)setting('store_geo', ''))) !== '') return 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode($g);
     $co = seo_company(); $q = trim(setting('app_name', 'AK Computer') . ', ' . ($co['address'] ?: shop_place()));
     return 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode($q);
@@ -460,6 +463,13 @@ function seo_short_name($name, $max = 48) {
 }
 /** Rupees for a search result: whole rupees, Indian commas ("₹3,145"). */
 function seo_inr($n) { return '₹' . preg_replace('/\.00$/', '', money(round((float)$n))); }
+/** Text up to $max characters that ends at a full sentence (or a word, with "…", if no sentence fits). */
+function seo_cut_sentence($s, $max) {
+    $s = trim(preg_replace('/\s+/', ' ', (string)$s)); if (mb_strlen($s) <= $max) return $s;
+    $cut = mb_substr($s, 0, $max);
+    if (preg_match('/^(.{40,}[.!?])\s/su', $cut . ' ', $m)) return $m[1];
+    return seo_fit($s, $max);
+}
 /** Cut text at a word to $max characters. */
 function seo_fit($s, $max) {
     $s = trim(preg_replace('/\s+/', ' ', $s)); if (mb_strlen($s) <= $max) return $s;

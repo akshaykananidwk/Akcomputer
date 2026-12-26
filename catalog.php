@@ -768,7 +768,7 @@ $tileHtml = function ($t) { ?>
 
   <?php if ($ownShop): ?>
   <section class="sec">
-    <div class="sec-h"><h2><?= store_icon('tool') ?>Services</h2><a class="more" href="<?= e(base_url('s/')) ?>">All services<?= store_icon('next') ?></a></div>
+    <div class="sec-h"><h2><?= store_icon('tool') ?>Services</h2><a class="more" href="<?= e(base_url('services.php')) ?>">All services<?= store_icon('next') ?></a></div>
     <div class="svc">
       <?php foreach (seo_services() as $slug => $sv): ?><a href="<?= e(seo_service_url($slug)) ?>"><span class="si"><?= store_icon(store_cat_icon($slug . ' ' . $sv['name']) === 'box' ? 'tool' : store_cat_icon($slug . ' ' . $sv['name'])) ?></span><b><?= e($sv['name']) ?></b><small><?= e(mb_substr(strtok($sv['desc'], '.'), 0, 70)) ?></small></a><?php endforeach; ?>
     </div>

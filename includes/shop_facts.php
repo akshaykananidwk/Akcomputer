@@ -42,3 +42,33 @@ function shop_facts_once() {
     set_setting('shop_facts_v1', '1');
     log_activity('shop_facts_once', 'website shop facts filled in');
 }
+
+// Fourth audit (26 Dec 2026): data fixes the audit found, own shop only, once. Each one checks the exact
+// item name first, so an item the owner already changed is left alone.
+function shop_facts_once_v2() {
+    if (setting('shop_facts_v2') === '1') return;
+    if (function_exists('tenant_active') && tenant_active()) return;
+    $phones = preg_replace('/\D/', '', (string)setting('wa_shop_number', '') . ' ' . implode(' ', array_column(all('SELECT phone FROM companies'), 'phone')));
+    if (strpos($phones, '9978123146') === false) { set_setting('shop_facts_v2', '1'); return; }
+    try {
+        // the banner promised "7-day returns" with no condition; the policy is damaged / defective items only
+        foreach (all("SELECT name, value FROM settings WHERE value LIKE '%7-day returns%' AND value NOT LIKE '%damage%' AND value NOT LIKE '%defect%'") as $r)
+            set_setting($r['name'], str_replace('7-day returns', '7-day returns if damaged', $r['value']));
+        // the map point the owner's other two sites use
+        if (trim((string)setting('store_geo', '')) === '') set_setting('store_geo', '22.2442,68.9685');
+        // names with a broken bracket or a repeated bracket
+        q("UPDATE items SET name = REPLACE(name, '(SS-NC20L2XP-HSUTL-M3 (S)', '(SS-NC20L2XP-HSUTL-M3(S))') WHERE name LIKE '%(SS-NC20L2XP-HSUTL-M3 (S)' ");
+        q("UPDATE items SET name = REPLACE(name, '(UTP Indore) (UTP Indore)', '(UTP Indore)') WHERE name LIKE '%(UTP Indore) (UTP Indore)%'");
+        // products with no category, and the Rs 25 DC pin filed under HD Camera
+        $cat = fn($sql) => (int)val($sql);
+        $ups = $cat("SELECT id FROM categories WHERE name REGEXP '^UPS' AND name NOT REGEXP 'batter' ORDER BY (name = 'UPS') DESC, id LIMIT 1")
+            ?: $cat("SELECT id FROM categories WHERE name REGEXP '^UPS' ORDER BY id LIMIT 1");
+        if ($ups) q("UPDATE items SET category_id = ? WHERE name LIKE 'LAPCARE 600VA Line Interactive UPS%' AND (category_id IS NULL OR category_id = 0)", [$ups]);
+        $ptz = $cat("SELECT category_id FROM items WHERE name LIKE 'DAICHI Warrior Dual Linkage%' AND category_id > 0 LIMIT 1");
+        if ($ptz) q("UPDATE items SET category_id = ? WHERE name LIKE 'DAICHI WARRIOR Dual Linkage%' AND (category_id IS NULL OR category_id = 0)", [$ptz]);
+        $acc = $cat("SELECT id FROM categories WHERE name LIKE '%CCTV Accessor%' ORDER BY id LIMIT 1");
+        if ($acc) q("UPDATE items SET category_id = ? WHERE name = 'DC Power Connector Pin for CCTV Camera'", [$acc]);
+    } catch (Throwable $e) { log_activity('shop_facts_v2_failed', $e->getMessage()); }
+    set_setting('shop_facts_v2', '1');
+    log_activity('shop_facts_v2', 'audit 4 data fixes');
+}
