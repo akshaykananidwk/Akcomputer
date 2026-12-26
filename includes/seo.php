@@ -439,8 +439,24 @@ function seo_service_more($slug) {
 function seo_short_name($name, $max = 48) {
     $s = trim(preg_replace('/\s+/', ' ', preg_replace('/\s*\([^()]*(\([^()]*\))?[^()]*\)\s*/', ' ', (string)$name))) ?: trim((string)$name);
     if (mb_strlen($s) <= $max) return $s;
+    // too long: first drop the sales tail ("... Speaker with Wireless Mic offering ...") so the name keeps what the product IS
+    $t = trim(preg_split('/\s+(with|offering|featuring|for use|ideal for|suitable for)\s+|\s*[,|]\s+|\s+[-–]\s+/i', $s)[0]);
+    if (mb_strlen($t) >= 12 && mb_strlen($t) <= $max) return $t;
+    if (mb_strlen($t) >= 12) $s = $t;
+    // then end the name at the last word that says what it is (Mouse, RAM, Speaker, Adapter ...): the specs after it go
+    if (preg_match_all('/\b(ram|mouse|keyboard|speaker|soundbar|headphones?|earphones?|neckband|earbuds|hard disk drive|hard disk|hdd|ssd|solid state drive|flash drive|pen ?drive|memory card|card|charger|adapter|adaptor|power bank|camera|webcam|dvr|nvr|printer|scanner|router|switch|cable|monitor|laptop|desktop|cabinet|motherboard|processor|ups|battery|smps|power supply|tv|projector|tablet|bag|stand|ink bottle|cartridge|toner)\b/i', $s, $mm, PREG_OFFSET_CAPTURE)) {
+        $last = end($mm[0]); $t = rtrim(substr($s, 0, $last[1] + strlen($last[0])));
+        if (mb_strlen($t) >= 12 && mb_strlen($t) <= $max) return $t;
+        if (mb_strlen($t) >= 12) $s = $t;
+    }
+    // then the colour at the end and loose spec figures (50W, 1.2V, 5400RPM, CL19) - never capacity (GB, TB, MP)
+    $t = trim(preg_replace('/\s+(black|white|grey|gray|blue|red|silver)$/i', '', $s));
+    if (mb_strlen($t) <= $max) return $t;
+    $t = trim(preg_replace('/\s+(\d+(\.\d+)?\s?(W|V|RPM|mAh|DPI)|CL\d+)(?=\s|$)/i', '', $t));
+    if (mb_strlen($t) <= $max) return $t;
+    $s = $t;
     $cut = mb_substr($s, 0, $max); $sp = mb_strrpos($cut, ' ');
-    return rtrim($sp > 20 ? mb_substr($cut, 0, $sp) : $cut, ' ,-–|&');
+    return preg_replace('/\s+(for|with|and|of|in|to|the|a|an|&)$/i', '', rtrim($sp > 20 ? mb_substr($cut, 0, $sp) : $cut, ' ,-–|&'));   // never end on "for" / "with"
 }
 /** Rupees for a search result: whole rupees, Indian commas ("₹3,145"). */
 function seo_inr($n) { return '₹' . preg_replace('/\.00$/', '', money(round((float)$n))); }
@@ -471,7 +487,9 @@ function seo_product_snippet(array $it, $price, $inStock, $kind = 'product') {
     $facts = [];
     foreach (ic_facts($it) as [$lab, $val, $key]) {
         if (in_array($lab, ['Brand', 'Model', 'Warranty', 'Condition'], true)) continue;
-        $facts[] = preg_replace('/\s*\(.*\)$/', '', $val);
+        $fv = preg_replace('/\s*\(.*\)$/', '', $val);
+        if (stripos(str_replace(' ', '', $short), str_replace(' ', '', $fv)) !== false) continue;   // already in the name - say something new
+        $facts[] = $fv;
         if (count($facts) === 3) break;
     }
     $wm = (int)($it['warranty_months'] ?? 0);
@@ -484,6 +502,6 @@ function seo_product_snippet(array $it, $price, $inStock, $kind = 'product') {
     $desc = $short . ($model !== '' ? " ($model)" : '') . ($kind === 'price' ? ": today's price in $city is $p. " : ": $p, ")
           . ($kind === 'price' ? '' : ($inStock ? "in stock in $city. " : "available to order in $city. "))
           . ($facts ? implode(', ', $facts) . '. ' : '')
-          . ($wm > 0 ? "$wm months warranty. " : '') . 'Genuine, with GST bill; order on WhatsApp or pick up from the shop.';
+          . ($wm > 0 ? "$wm months warranty. " : '') . ((function_exists('store_ship_india') && store_ship_india()) ? 'All-India delivery or shop pickup; GST bill.' : 'Delivery in ' . $city . ' or shop pickup; GST bill.');
     return [$title, seo_fit($desc, 158)];
 }
