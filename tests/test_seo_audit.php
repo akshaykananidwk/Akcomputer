@@ -66,3 +66,10 @@ t_eq('the part number in the name brackets is the mpn when the Model field is em
 t_ok('an out-of-stock product page has no Buy Now', substr_count(file_get_contents(__DIR__ . '/../product.php'), "<?php if (\$sk !== 'out'): ?><button class=\"btn alt\" type=\"button\" data-buy") === 2);
 t_ok('descriptions end at a full sentence', seo_cut_sentence(str_repeat('Good camera for the shop. ', 30), 120) === trim(str_repeat('Good camera for the shop. ', 4)));
 t_ok('a share.google short link is not used for Directions', strpos(file_get_contents(__DIR__ . '/../includes/seo.php'), "share\\.google|g\\.co|g\\.page") !== false);
+
+t_group('Search Console (27 Dec): Merchant feed agrees with the page; IndexNow for Bing');
+$feedSrc = file_get_contents(__DIR__ . '/../catalog_feed.php');
+t_ok('the Google feed uses the page brand and part number, and backorder when not in stock', strpos($feedSrc, '$brand = store_brand($it); $mpn = store_mpn($it); $gtin') !== false && strpos($feedSrc, "'in_stock' : 'backorder'") !== false);
+require_once __DIR__ . '/../includes/indexnow.php';
+t_ok('IndexNow key is 32 hex and never sent from a local address', preg_match('/^[a-f0-9]{32}$/', indexnow_key()) === 1 && indexnow_submit(['http://127.0.0.1/']) === 0);
+t_ok('the key file is served at /<key>.txt', strpos(file_get_contents(__DIR__ . '/../.htaccess'), 'RewriteRule ^([a-f0-9]{32})\.txt$ indexnow.php?k=$1') !== false);
