@@ -20,6 +20,7 @@ $items = all("SELECT i.*, c.name cat_name FROM items i LEFT JOIN categories c ON
 if (get('format') === 'google') {
     require_once __DIR__ . '/includes/seo.php';
     require_once __DIR__ . '/includes/google_feed.php';
+    require_once __DIR__ . '/includes/store_ui.php'; require_once __DIR__ . '/includes/item_content.php';
     $x = fn($s) => htmlspecialchars(preg_replace('/[^\P{C}\n\t]/u', '', (string)$s), ENT_XML1 | ENT_QUOTES, 'UTF-8');   // no control characters: one bad byte fails the whole feed
     $parents = [];
     try { foreach (all('SELECT c.name child, pc.name parent FROM categories c JOIN categories pc ON pc.id = c.parent_id') as $r) $parents[$r['child']] = $r['parent']; } catch (Exception $e) {}
@@ -32,13 +33,14 @@ if (get('format') === 'google') {
     foreach ($items as $it) {
         if ($it['item_type'] === 'service' || trim((string)$it['photo']) === '') continue;   // Google needs a real product with a picture
         $stockQ = (float)(val('SELECT SUM(qty) FROM stock WHERE item_id = ?', [$it['id']]) ?? 0);
-        $desc = trim(preg_replace('/\s+/', ' ', strip_tags((string)($it['description'] ?? '')))) ?: $it['name'];
+        $desc = trim(preg_replace('/\s+/', ' ', strip_tags((string)($it['description'] ?? ''))));
+        if (preg_match('/^\S{0,40}$/', $desc)) $desc = trim(preg_replace('/\s+/', ' ', strip_tags(ic_description($it)))) ?: $it['name'];   // a stock code is not a description
         $cat = (string)($it['cat_name'] ?? '');
-        $brand = trim((string)$it['brand']); $mpn = trim((string)$it['model']); $gtin = gtin_valid($it['barcode']); $gcat = google_category_id($cat, $it['name']);
+        $brand = store_brand($it); $mpn = store_mpn($it); $gtin = gtin_valid($it['barcode']); $gcat = google_category_id($cat, $it['name']);
         echo '<item><g:id>AK' . (int)$it['id'] . '</g:id><g:title>' . $x(mb_substr($it['name'], 0, 150)) . '</g:title>'
            . '<g:description>' . $x(mb_substr($desc, 0, 4900)) . '</g:description><g:link>' . $x(seo_product_url($it)) . '</g:link>'
            . '<g:image_link>' . $x(preg_match('~^https?://~', $it['photo']) ? $it['photo'] : base_url(ltrim($it['photo'], '/'))) . '</g:image_link>'
-           . '<g:availability>' . ($stockQ > 0 ? 'in_stock' : 'out_of_stock') . '</g:availability>'
+           . '<g:availability>' . ($stockQ > 0 ? 'in_stock' : 'backorder') . '</g:availability>'   // the page says BackOrder: we order it in
            . '<g:price>' . number_format((float)$it['selling_price'], 2, '.', '') . ' INR</g:price><g:condition>' . google_condition($it['name']) . '</g:condition>'
            . ($brand !== '' ? '<g:brand>' . $x($brand) . '</g:brand>' : '')
            . ($gtin !== '' ? '<g:gtin>' . $gtin . '</g:gtin>' : '')
