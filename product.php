@@ -142,6 +142,7 @@ if ($isSvc) {
     if (preg_match('/^\d{8,14}$/', (string)$it['barcode'])) $ld['gtin'] = (string)$it['barcode'];
     if ($priced) {   // a product with no price (0) is "price on request": no offer at all, rather than a wrong Rs 0
         $ld['offers'] = ['@type' => 'Offer', 'url' => $purl, 'priceCurrency' => 'INR', 'price' => number_format($dp, 2, '.', ''),
+                         'validFrom' => date('Y-m-d', strtotime((string)($it['updated_at'] ?? '') ?: (string)($it['created_at'] ?? '') ?: 'today')),   // since when this price stands
                          'priceValidUntil' => date('Y-m-d', strtotime('+30 days')),
                          'availability' => $sk === 'out' ? 'https://schema.org/BackOrder' : 'https://schema.org/InStock',   // not on the shelf: we order it in for you 'itemCondition' => 'https://schema.org/' . $cond,
                          'seller' => ['@id' => seo_store_id()]];
@@ -149,7 +150,8 @@ if ($isSvc) {
         $rd = store_return_days();
         $ld['offers']['hasMerchantReturnPolicy'] = store_no_return($it) || $rd <= 0 || $sk === 'out'   // specially-procured items are not returnable (Shipping & Returns)
             ? ['@type' => 'MerchantReturnPolicy', 'applicableCountry' => 'IN', 'returnPolicyCategory' => 'https://schema.org/MerchantReturnNotPermitted', 'merchantReturnLink' => base_url('shipping_policy.php')]
-            : ['@type' => 'MerchantReturnPolicy', 'applicableCountry' => 'IN', 'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow', 'merchantReturnDays' => $rd, 'merchantReturnLink' => base_url('shipping_policy.php')];
+            : ['@type' => 'MerchantReturnPolicy', 'applicableCountry' => 'IN', 'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow', 'merchantReturnDays' => $rd, 'merchantReturnLink' => base_url('shipping_policy.php'),
+               'returnMethod' => store_ship_india() ? ['https://schema.org/ReturnInStore', 'https://schema.org/ReturnByMail'] : 'https://schema.org/ReturnInStore', 'returnFees' => 'https://schema.org/FreeReturn'];   // damaged / defective: no charge
         // delivery as written on the Shipping & Returns page: dispatch 1-2 working days, courier 3-8
         $ld['offers']['shippingDetails'] = ['@type' => 'OfferShippingDetails',
             'shippingRate' => ['@type' => 'MonetaryAmount', 'value' => store_ship_india() ? store_ship_charge() : 0, 'currency' => 'INR'],
@@ -164,7 +166,8 @@ if ($isSvc) {
             'datePublished' => date('Y-m-d', strtotime($r['created_at'])), 'reviewRating' => ['@type' => 'Rating', 'ratingValue' => (string)(int)$r['rating'], 'bestRating' => '5', 'worstRating' => '1'],
             'reviewBody' => $r['comment']], array_slice($revs, 0, 5));
     }
-    if (empty($ld['offers']) && $rvN === 0) $ld = null;   // Google wants an offer or a review on a Product; without either, say nothing
+    if (empty($ld['offers']) && $rvN === 0) $ld = null;
+    if ($ld && empty($ld['image'])) $ld = null;   // Google needs a photo for a product listing: without one the markup is only an error - add the photo in Items   // Google wants an offer or a review on a Product; without either, say nothing
 }
 $crumbs = [[$c['app'], base_url('') . '/']];
 if ($grp !== '' && $grp !== $it['cat_name']) $crumbs[] = [$grp, store_group_url($grp)];

@@ -62,16 +62,7 @@ $faqs = [
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="<?= e(base_url('favicon.ico')) ?>" sizes="32x32"><link rel="icon" href="<?= e(base_url('assets/store-icon.svg')) ?>" type="image/svg+xml">
 <?= seo_public_css() ?>
-<?= seo_jsonld([
-    '@context' => 'https://schema.org', '@type' => 'Product',
-    'name' => $it['name'],
-    'image' => $it['photo'] ? [base_url($it['photo'])] : [],
-    'brand' => $it['brand'] ? ['@type' => 'Brand', 'name' => $it['brand']] : null,
-    'category' => $it['cat_name'],
-    'offers' => ['@type' => 'Offer', 'url' => $purl, 'priceCurrency' => 'INR', 'price' => (string)$dp,
-                 'availability' => $inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-                 'seller' => ['@id' => seo_store_id()]],
-]) ?>
+<?php /* no Product markup here: this page's canonical is the product page, which carries the full Product/Offer (shipping, returns, image) - a second, thinner copy only made Search Console warnings */ ?>
 <?= seo_faq_jsonld($faqs) ?>
 <?= seo_breadcrumbs([[$app_name, base_url('catalog.php')],
                      $it['cat_name'] ? [$it['cat_name'], seo_cat_url($it['cat_name'])] : [$app_name . ' Store', base_url('catalog.php')],
