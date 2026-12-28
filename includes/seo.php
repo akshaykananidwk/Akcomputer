@@ -166,6 +166,10 @@ function seo_store_node() {
     if (($ow = trim((string)setting('store_owner', ''))) !== '') $node['founder'] = ['@type' => 'Person', 'name' => $ow];
     if ($sa = seo_same_as()) $node['sameAs'] = $sa;
     $node['priceRange'] = '₹₹';
+    // the shop's general return rule (Shipping & Returns), for Google: per-product markup still says when an item is not returnable
+    if (function_exists('store_return_days') && ($rd = store_return_days()) > 0)
+        $node['hasMerchantReturnPolicy'] = ['@type' => 'MerchantReturnPolicy', 'applicableCountry' => 'IN', 'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow',
+            'merchantReturnDays' => $rd, 'returnMethod' => 'https://schema.org/ReturnInStore', 'returnFees' => 'https://schema.org/FreeReturn', 'merchantReturnLink' => base_url('shipping_policy.php')];
     if (seo_areas()) $node['areaServed'] = seo_area_served();
     return $node;
 }

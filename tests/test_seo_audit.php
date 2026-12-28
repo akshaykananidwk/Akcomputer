@@ -73,3 +73,10 @@ t_ok('the Google feed uses the page brand and part number, and backorder when no
 require_once __DIR__ . '/../includes/indexnow.php';
 t_ok('IndexNow key is 32 hex and never sent from a local address', preg_match('/^[a-f0-9]{32}$/', indexnow_key()) === 1 && indexnow_submit(['http://127.0.0.1/']) === 0);
 t_ok('the key file is served at /<key>.txt', strpos(file_get_contents(__DIR__ . '/../.htaccess'), 'RewriteRule ^([a-f0-9]{32})\.txt$ indexnow.php?k=$1') !== false);
+
+t_group('Merchant listings report (28 Dec): every Offer complete');
+$pSrc2 = file_get_contents(__DIR__ . '/../product.php');
+t_ok('the price page carries no second, thinner Product markup', strpos(file_get_contents(__DIR__ . '/../price.php'), "'@type' => 'Product'") === false);
+t_ok('the offer has validFrom, and the return window says how (in store) and the fee (free)', strpos($pSrc2, "'validFrom' =>") !== false && strpos($pSrc2, "'returnFees' => 'https://schema.org/FreeReturn'") !== false && strpos($pSrc2, "https://schema.org/ReturnInStore") !== false);
+t_ok('no Product markup without a photo', strpos($pSrc2, "if (\$ld && empty(\$ld['image'])) \$ld = null;") !== false);
+t_ok('the shop itself states its return policy', strpos(file_get_contents(__DIR__ . '/../includes/seo.php'), "\$node['hasMerchantReturnPolicy']") !== false);
