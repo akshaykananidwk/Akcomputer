@@ -14,6 +14,12 @@ $it = row('SELECT i.*, c.name cat_name FROM items i LEFT JOIN categories c ON c.
            WHERE i.id = ? AND i.is_active = 1 AND i.show_on_website = 1', [(int)get('id')]);
 if (!$it) { header('HTTP/1.1 404 Not Found'); die('<meta charset="utf-8"><p style="font-family:sans-serif;text-align:center;margin-top:60px">Product not found. <a href="catalog.php">← Store</a></p>'); }
 
+// the price page only repeated the product page (its canonical) and split Google's attention between two addresses: it now moves there for good
+if (in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
+    $keep = array_diff_key($_GET, ['id' => 1]);
+    header('Location: ' . seo_product_url($it) . ($keep ? '?' . http_build_query($keep) : ''), true, 301); exit;
+}
+
 site_visit_track('price');
 
 $webAcct = null;

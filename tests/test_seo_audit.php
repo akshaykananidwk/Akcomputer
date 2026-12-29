@@ -80,3 +80,8 @@ t_ok('the price page carries no second, thinner Product markup', strpos(file_get
 t_ok('the offer has validFrom, and the return window says how (in store) and the fee (free)', strpos($pSrc2, "'validFrom' =>") !== false && strpos($pSrc2, "'returnFees' => 'https://schema.org/FreeReturn'") !== false && strpos($pSrc2, "https://schema.org/ReturnInStore") !== false);
 t_ok('no Product markup without a photo', strpos($pSrc2, "if (\$ld && empty(\$ld['image'])) \$ld = null;") !== false);
 t_ok('the shop itself states its return policy', strpos(file_get_contents(__DIR__ . '/../includes/seo.php'), "\$node['hasMerchantReturnPolicy']") !== false);
+
+t_group('Search Console (29 Dec): price pages move to the product; long names keep what it is');
+t_ok('a price page 301s to its product page', strpos(file_get_contents(__DIR__ . '/../price.php'), "header('Location: ' . seo_product_url(\$it)") !== false);
+t_eq('a long camera name keeps "Camera" and the maker', seo_short_name('DAICHI Warrior Dual Linkage 4G Solar-Powered PTZ CCTV Camera (Dual Lens, SIM Support)', 48), 'DAICHI Warrior Dual Linkage 4G Solar CCTV Camera');
+t_eq('a keyboard and mouse combo stays a combo', seo_short_name('iVoomi Zoox White Wireless Keyboard Mouse Combo Dual Mode 2.4GHz Bluetooth Scissor Switches (IV-109)', 48), 'iVoomi Zoox White Wireless Keyboard Mouse Combo');
