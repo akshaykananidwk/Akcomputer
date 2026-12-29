@@ -451,7 +451,7 @@ function seo_short_name($name, $max = 48) {
     if (mb_strlen($t) >= 12 && mb_strlen($t) <= $max) return $t;
     if (mb_strlen($t) >= 12) $s = $t;
     // then end the name at the last word that says what it is (Mouse, RAM, Speaker, Adapter ...): the specs after it go
-    if (preg_match_all('/\b(ram|mouse|keyboard|speaker|soundbar|headphones?|earphones?|neckband|earbuds|hard disk drive|hard disk|hdd|ssd|solid state drive|flash drive|pen ?drive|memory card|card|charger|adapter|adaptor|power bank|camera|webcam|dvr|nvr|printer|scanner|router|switch|cable|monitor|laptop|desktop|cabinet|motherboard|processor|ups|battery|smps|power supply|tv|projector|tablet|bag|stand|ink bottle|cartridge|toner)\b/i', $s, $mm, PREG_OFFSET_CAPTURE)) {
+    if (preg_match_all('/\b(ram|combo|rack|hub|enclosure|kit|tool|mouse|keyboard|speaker|soundbar|headphones?|earphones?|neckband|earbuds|hard disk drive|hard disk|hdd|ssd|solid state drive|flash drive|pen ?drive|memory card|card|charger|adapter|adaptor|power bank|camera|webcam|dvr|nvr|printer|scanner|router|switch|cable|monitor|laptop|desktop|cabinet|motherboard|processor|ups|battery|smps|power supply|tv|projector|tablet|bag|stand|ink bottle|cartridge|toner)\b/i', $s, $mm, PREG_OFFSET_CAPTURE)) {
         $last = end($mm[0]); $t = rtrim(substr($s, 0, $last[1] + strlen($last[0])));
         if (mb_strlen($t) >= 12 && mb_strlen($t) <= $max) return $t;
         if (mb_strlen($t) >= 12) $s = $t;
@@ -461,6 +461,14 @@ function seo_short_name($name, $max = 48) {
     if (mb_strlen($t) <= $max) return $t;
     $t = trim(preg_replace('/\s+(\d+(\.\d+)?\s?(W|V|RPM|mAh|DPI)|CL\d+)(?=\s|$)/i', '', $t));
     if (mb_strlen($t) <= $max) return $t;
+    // then filler words ("Solar-Powered" -> "Solar", "Premium Series")
+    $t = trim(preg_replace(['/-powered\b/i', '/\s+(premium|series|high[- ]speed|full[- ]size|plug (and|&) play|ultra)(?=\s|$)/i', '/\s+/'], ['', '', ' '], $t));
+    if (mb_strlen($t) <= $max) return $t;
+    // still long and it ends with what it is: keep the start (maker, model) and the last two words ("CCTV Camera"), drop the middle
+    if (preg_match('/^(.*?)\s+(\S+\s+\S+)$/u', $t, $tm) && isset($last) && stripos($tm[2], $last[0]) !== false) {
+        $pre = ''; foreach (explode(' ', $tm[1]) as $w) { if (mb_strlen(trim($pre . ' ' . $w)) + 1 + mb_strlen($tm[2]) > $max) break; $pre = trim($pre . ' ' . $w); }
+        if (mb_strlen($pre) >= 10) return preg_replace('/\s+(for|with|and|of|in|to|the|a|an|&)$/i', '', $pre) . ' ' . $tm[2];
+    }
     $s = $t;
     $cut = mb_substr($s, 0, $max); $sp = mb_strrpos($cut, ' ');
     return preg_replace('/\s+(for|with|and|of|in|to|the|a|an|&)$/i', '', rtrim($sp > 20 ? mb_substr($cut, 0, $sp) : $cut, ' ,-–|&'));   // never end on "for" / "with"
