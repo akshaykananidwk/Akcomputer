@@ -690,7 +690,8 @@ if ($action === 'new' || $action === 'edit') {
         <div class="bf-card bf-inline">
           <?php if ($isEdit): ?>
           <div class="bf-t"><span class="bf-ico i-green">💵</span>Paid (₹)</div>
-          <input type="number" step="any" inputmode="decimal" name="paid" id="paid" value="<?= 0 + $editSale['paid'] ?>" max="<?= 0 + $editSale['total'] ?>">
+          <input type="number" step="any" inputmode="decimal" name="paid" id="paid" value="<?= 0 + $editSale['paid'] ?>" max="<?= 0 + $editSale['total'] ?>" data-was="<?= 0 + $editSale['paid'] ?>">
+          <p class="muted" style="font-size:12px;margin-top:4px">Already received on this bill: ₹<?= money($editSale['paid']) ?>. Leave it as it is unless money really changed hands now.</p>
           <?php else: ?>
           <div class="bf-t"><span class="bf-ico i-green">💵</span>Paid now (₹)</div>
           <div style="display:flex;gap:8px"><input type="number" step="any" inputmode="decimal" name="paid" id="paid" value="0" style="flex:1;min-width:0"><button type="button" class="bf-full" onclick="payFull()">Full</button></div>
@@ -1106,6 +1107,14 @@ if ($action === 'new' || $action === 'edit') {
       // On a Credit bill a party (or at least a customer name) is required, so
       // the due always lands on someone's ledger instead of a walk-in.
       document.getElementById('billForm').addEventListener('submit', function (e) {
+        // editing a bill: a LOWER paid amount is booked as money given BACK to the customer (cash out) - say so before saving
+        var pe = document.getElementById('paid');
+        if (SALE_EDIT && pe && pe.dataset.was !== undefined) {
+          var was = parseFloat(pe.dataset.was) || 0, now = parseFloat(pe.value) || 0;
+          if (now < was - 0.009 && !confirm('Paid goes down from ₹' + was.toFixed(2) + ' to ₹' + now.toFixed(2) + '.\n\n₹' + (was - now).toFixed(2) + ' will be entered as money PAID BACK to the customer (Cash Out).\n\nDid you really give this money back? Press Cancel to keep the paid amount.')) {
+            e.preventDefault(); pe.value = was; Bill.totals(); return;
+          }
+        }
         if (ccMode === 'credit') {
           var hasParty = document.getElementById('party_id').value;
           var hasName = (document.getElementById('customer_name').value || '').trim();
